@@ -30,10 +30,21 @@
   #palette { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); display: flex; gap: 8px; z-index: 2; }
   #palette.hidden { display: none; }
   /* a row across the top when wide, a column down the left when tall, so buttons stay finger-sized */
-  #palette button { --s: min(64px, calc((100vw - 130px) / 8)); width: var(--s); height: var(--s); border-radius: 50%; border: 4px solid #fff; padding: 0; box-shadow: 0 3px 10px rgba(43,45,92,.25); transition: transform .15s; touch-action: none; }
-  #palette button.on { transform: scale(1.18); box-shadow: 0 0 0 4px #2b2d5c, 0 3px 10px rgba(43,45,92,.25); }
-  @media (orientation: portrait) { #palette { flex-direction: column; } #palette button { --s: min(64px, calc((100vh - 140px) / 8)); } }
-  #palette button.page { background: #fff; font-size: calc(var(--s) * 0.5); line-height: 1; border-color: #ffd23f; }
+  /* a soft paint-pot shine (light on top, shade underneath) so the buttons look like something to press */
+  #palette button { --s: min(64px, calc((100vw - 170px) / 10)); width: var(--s); height: var(--s); border-radius: 50%; border: 4px solid #fff; padding: 0; box-shadow: inset 0 calc(var(--s) * -0.08) 0 rgba(0,0,0,.14), inset 0 calc(var(--s) * 0.08) 0 rgba(255,255,255,.35), 0 3px 10px rgba(43,45,92,.25); transition: transform .15s; touch-action: none; }
+  #palette button.on { transform: scale(1.18); box-shadow: inset 0 calc(var(--s) * -0.08) 0 rgba(0,0,0,.14), inset 0 calc(var(--s) * 0.08) 0 rgba(255,255,255,.35), 0 0 0 4px #2b2d5c, 0 3px 10px rgba(43,45,92,.25); }
+  @media (orientation: portrait) { #palette { flex-direction: column; } #palette button { --s: min(64px, calc((100vh - 150px) / 10)); } }
+  #palette button.page { background: #fff; font-size: calc(var(--s) * 0.5); line-height: 1; border-color: #ffd23f; box-shadow: 0 3px 10px rgba(43,45,92,.25); }
+  /* Big kid tools (brush, mirror, undo): beside the color buttons, in the corner the coloring page never reaches.
+     Wide: a column down the left under the color row. Tall: a row along the top right of the color column. */
+  #tools { position: fixed; top: calc(88px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 10px; z-index: 2; }
+  #tools.hidden { display: none; }
+  @media (orientation: portrait) { #tools { flex-direction: row; top: calc(10px + env(safe-area-inset-top)); left: calc(88px + env(safe-area-inset-left)); } }
+  #tools button { width: 56px; height: 56px; border-radius: 18px; border: 4px solid #fff; padding: 0; background: #fff; font-size: 28px; line-height: 1; box-shadow: 0 3px 10px rgba(43,45,92,.25); transition: transform .15s, opacity .2s, background .2s; touch-action: none; }
+  #tools button.on { background: #ffe3f1; border-color: #ff6fb1; transform: scale(1.08); }
+  #tools button.off { opacity: .4; }
+  #tools button.bump { animation: bump .3s; }
+  @keyframes bump { 40% { transform: scale(1.25) rotate(-8deg); } }
   /* big screens: every coloring page as a picture tile down the right side */
   #pages { position: fixed; right: calc(10px + env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); display: none; flex-direction: column; gap: 8px; z-index: 2; }
   #pages.show { display: flex; }
@@ -68,7 +79,14 @@
   <button data-color="#22b84a" style="background:#22b84a" aria-label="Green"></button>
   <button data-color="#2f7bff" style="background:#2f7bff" aria-label="Blue"></button>
   <button data-color="#a04dff" style="background:#a04dff" aria-label="Purple"></button>
+  <button data-color="#ff4fb0" style="background:#ff4fb0" aria-label="Pink"></button>
+  <button data-color="#8b5a2b" style="background:#8b5a2b" aria-label="Brown"></button>
   <button class="page" aria-label="Next picture to color">🖼️</button>
+</div>
+<div id="tools" aria-label="Paint tools">
+  <button id="kBrush" aria-label="Change the brush">🖌️</button>
+  <button id="kMirror" aria-label="Mirror painting">🦋</button>
+  <button id="kUndo" aria-label="Undo">↩️</button>
 </div>
 
 <button id="parentBtn" aria-label="Grown-up settings (press and hold)">⚙️<span class="ring"></span></button>
@@ -83,10 +101,17 @@
       <button data-brush="crayons">🖍️ Surprise colors</button>
     </div>
     <div class="label">Brush</div>
-    <div class="modes">
+    <div class="modes" style="grid-template-columns: repeat(3, 1fr)">
       <button data-bstyle="smooth">🖌️ Smooth</button>
       <button data-bstyle="crayon">🖍️ Crayon</button>
+      <button data-bstyle="glitter">✨ Glitter</button>
     </div>
+    <div class="label">Mirror painting (both sides at once)</div>
+    <div class="modes">
+      <button data-mirror="off">Off</button>
+      <button data-mirror="on">🦋 On</button>
+    </div>
+    <p style="margin: 8px 0 0">🚀 Big kid also gets brush, mirror and undo buttons on screen. 🧸 Little keeps just the colors.</p>
     <div class="label">Color buttons for kids</div>
     <div class="modes">
       <button data-palette="show">🎨 Show</button>
@@ -154,7 +179,8 @@
   // ---------- Settings (only settings are saved) ----------
   const KEY = 'magicPaint.kids.v1';
   // brush is 'rainbow', 'crayons' (a surprise color each stroke) or a color the kid picked
-  let settings = { brush: 'rainbow', brushStyle: 'smooth', stamps: 'mix', paper: 'day', sound: true, palette: 'show', size: '1', page: '' };
+  // brushStyle is 'smooth', 'crayon' or 'glitter'; mirror 'on' paints both halves at once
+  let settings = { brush: 'rainbow', brushStyle: 'smooth', stamps: 'mix', paper: 'day', sound: true, palette: 'show', size: '1', page: '', mirror: 'off' };
   try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) {}
   const saveSettings = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) {} };
   const applyPaper = () => document.body.classList.toggle('night', settings.paper === 'night');
@@ -178,6 +204,8 @@
     pctx.setTransform(1, 0, 0, 1, 0, 0);
     if (keep.width) pctx.drawImage(keep, 0, 0);
     pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    keep.width = 0;
+    resetUndo(); // the undo patches were cut from the old canvas size
     // a coloring page stays where it is (so the paint still lines up) unless it no longer fits
     if (page && (page.cx - page.S < 0 || page.cx + page.S > W || page.cy - page.S < 0 || page.cy + page.S > H)) { clearPaint(); page = { name: page.name, ...pageBox() }; }
     drawOutline();
@@ -297,9 +325,31 @@
     return grain = g.createPattern(t, 'repeat');
   }
 
-  function paintSegment(s, x, y) {
+  // glitter: little white four-point twinkles and dots baked into the stroke, so it keeps sparkling after the finger lifts
+  function glitter(g, x0, y0, x1, y1, w, d) {
+    const n = Math.max(1, Math.round(d / (w * 0.3))), dx = x1 - x0, dy = y1 - y0, nx = d ? -dy / d : 0, ny = d ? dx / d : 1;
+    g.save();
+    for (let k = 0; k < n; k++) {
+      const t = Math.random(), off = (Math.random() - 0.5) * w * 0.85, x = x0 + dx * t + nx * off, y = y0 + dy * t + ny * off;
+      g.globalAlpha = 0.55 + Math.random() * 0.45; g.fillStyle = Math.random() < 0.75 ? '#fff' : '#fff6a8';
+      const r = w * (0.05 + Math.random() * 0.1);
+      g.beginPath();
+      if (Math.random() < 0.35) { // a twinkle: four thin points
+        const q = r * 0.28;
+        g.moveTo(x, y - r * 2); g.lineTo(x + q, y - q); g.lineTo(x + r * 2, y); g.lineTo(x + q, y + q);
+        g.lineTo(x, y + r * 2); g.lineTo(x - q, y + q); g.lineTo(x - r * 2, y); g.lineTo(x - q, y - q); g.closePath();
+      } else g.arc(x, y, r * 0.6, 0, TAU);
+      g.fill();
+    }
+    g.restore();
+  }
+
+  function paintSegment(s, x, y, quiet) {
     dirty = true; wake();
     const d = Math.hypot(x - s.x, y - s.y), w = brushWidth(), crayon = settings.brushStyle === 'crayon';
+    // what this piece can reach (glow and twinkles included), for undo
+    const pad = w * 2 + 4;
+    touchBox(Math.min(s.x, x) - pad, Math.min(s.y, y) - pad, Math.max(s.x, x) + pad, Math.max(s.y, y) + pad);
     // the rainbow shades through a long jump instead of showing one flat color
     const n = settings.brush === 'rainbow' ? Math.max(1, Math.ceil(d / (unit() * 0.04))) : 1;
     let g = pctx, bx = 0, by = 0, bw = 0, bh = 0;
@@ -328,18 +378,78 @@
       g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-in'; g.fillStyle = pat; g.fillRect(0, 0, bw, bh); g.globalCompositeOperation = 'source-over';
       pctx.save(); pctx.setTransform(1, 0, 0, 1, 0, 0); pctx.drawImage(scratch, 0, 0, bw, bh, bx, by, bw, bh); pctx.restore();
     }
+    const sparkly = settings.brushStyle === 'glitter';
+    if (sparkly) glitter(pctx, s.x, s.y, x, y, w, d);
     s.travel += d;
     s.x = x; s.y = y;
-    if (s.travel > unit() * 0.09) { s.travel = 0; brushNote(y); }
-    if (Math.random() < 0.35) sparks.push({ x, y, vx: (Math.random() - 0.5) * 80, vy: (Math.random() - 0.5) * 80, t: 0, life: 0.5, r: 2 + Math.random() * 3, color: c });
+    if (s.travel > unit() * 0.09) { s.travel = 0; if (!quiet) brushNote(y); }
+    if (Math.random() < (sparkly ? 0.7 : 0.35)) sparks.push({ x, y, vx: (Math.random() - 0.5) * 80, vy: (Math.random() - 0.5) * 80, t: 0, life: 0.5, r: 2 + Math.random() * 3, color: c });
   }
 
   function addStamp(x, y) {
     dirty = true;
     stampSound();
-    stamps.push({ x, y, glyph: pick(STAMPS[settings.stamps] || STAMPS.mix), t: 0, size: unit() * (0.11 + Math.random() * (STAMP_MAX - 0.11)), rot: (Math.random() - 0.5) * 0.5 });
-    burst(x, y, 12, unit() * 0.3);
+    const s = { x, y, glyph: pick(STAMPS[settings.stamps] || STAMPS.mix), t: 0, size: unit() * (0.11 + Math.random() * (STAMP_MAX - 0.11)), rot: (Math.random() - 0.5) * 0.5 };
+    const twin = mirrorOn() && Math.abs(x - mirrorX()) > s.size * 0.5; // mirror: the same sticker on the other side, tilted the other way
+    for (const st of twin ? [s, { ...s, x: 2 * mirrorX() - x, rot: -s.rot }] : [s]) {
+      stamps.push(st);
+      const r = st.size * 1.3; touchBox(st.x - r, st.y - r, st.x + r, st.y + r);
+      burst(st.x, st.y, 12, unit() * 0.3);
+    }
   }
+
+  // ---------- Mirror: everything painted on one side of the middle line is painted on the other side too ----------
+  const mirrorOn = () => settings.mirror === 'on';
+  const mirrorX = () => page ? page.cx : W / 2; // a coloring page mirrors around its own middle
+  // paints a stroke and its mirror twin; the rainbow is rewound for the twin so both sides get the same colors
+  function paintBoth(s, x, y) {
+    const h0 = hue;
+    paintSegment(s, x, y);
+    if (s.mir) { const h1 = hue; hue = h0; paintSegment(s.mir, 2 * mirrorX() - x, y, true); hue = h1; }
+  }
+
+  // ---------- Undo ----------
+  // `base` is the picture as it was after the last finished action. While an action (a stroke, every finger at once, plus any stamp
+  // or fill still settling) is painted, touchBox() grows its box; when it is over, that box is cut out of `base` as the undo patch,
+  // then `base` catches up. A patch is only as big as what the action touched, and the patches share a memory budget.
+  const base = document.createElement('canvas'), bctx = base.getContext('2d');
+  const undos = []; // { c, x, y, w, h } in device px, newest last
+  const UNDO_MAX = 12, UNDO_BUDGET = 24 * 1024 * 1024; // the budget keeps iPad Safari well under its canvas memory limit; the newest step always stays
+  let undoBytes = 0, act = null; // act: { x0, y0, x1, y1 } in css px of the action being painted, or null
+  function touchBox(x0, y0, x1, y1) {
+    if (!act) act = { x0, y0, x1, y1 };
+    else { act.x0 = Math.min(act.x0, x0); act.y0 = Math.min(act.y0, y0); act.x1 = Math.max(act.x1, x1); act.y1 = Math.max(act.y1, y1); }
+  }
+  function commitUndo() {
+    const x0 = Math.max(0, Math.floor(act.x0 * dpr)), y0 = Math.max(0, Math.floor(act.y0 * dpr));
+    const w = Math.min(paint.width, Math.ceil(act.x1 * dpr)) - x0, h = Math.min(paint.height, Math.ceil(act.y1 * dpr)) - y0;
+    act = null;
+    if (w <= 0 || h <= 0) return;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').drawImage(base, x0, y0, w, h, 0, 0, w, h);
+    undos.push({ c, x: x0, y: y0, w, h }); undoBytes += w * h * 4;
+    bctx.clearRect(x0, y0, w, h); bctx.drawImage(paint, x0, y0, w, h, x0, y0, w, h);
+    while (undos.length > UNDO_MAX || (undoBytes > UNDO_BUDGET && undos.length > 1)) { const o = undos.shift(); o.c.width = 0; undoBytes -= o.w * o.h * 4; }
+    syncUndo();
+  }
+  function undo() {
+    if (act || !undos.length) return false; // a finger is still painting, or nothing to take back
+    const u = undos.pop(); undoBytes -= u.w * u.h * 4;
+    for (const g of [pctx, bctx]) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(u.x, u.y, u.w, u.h); g.drawImage(u.c, u.x, u.y); g.restore(); }
+    u.c.width = 0;
+    wake(); syncUndo();
+    return true;
+  }
+  // forget the history and start again from the picture as it is now (clear, resize, a page switch or a painting coming back)
+  function resetUndo() {
+    for (const u of undos) u.c.width = 0;
+    undos.length = 0; undoBytes = 0; act = null;
+    base.width = paint.width; base.height = paint.height;
+    if (paint.width) bctx.drawImage(paint, 0, 0);
+    syncUndo();
+  }
+  const undoBtn = document.getElementById('kUndo');
+  const syncUndo = () => undoBtn.classList.toggle('off', !undos.length);
 
   function burst(x, y, n, speed, color) {
     for (let k = 0; k < n; k++) {
@@ -607,7 +717,7 @@
       pctx.save(); pctx.setTransform(1, 0, 0, 1, 0, 0); pctx.globalCompositeOperation = 'destination-over';
       for (let i = bmps.length - 1; i >= 0; i--) { pctx.drawImage(bmps[i], 0, 0); bmps[i].close(); }
       pctx.restore();
-      if (bmps.length) { dirty = true; blank = false; wake(); }
+      if (bmps.length) { dirty = true; blank = false; wake(); resetUndo(); } // the old patches were cut before the painting came back
     }).catch(() => { if (visit === visits) { restoring = null; saved.delete(key); } });
   }
   function setPage(name) {
@@ -684,6 +794,7 @@
     }
     const far = Math.hypot(Math.max(px - x0, x1 - px), Math.max(py - y0, y1 - py)); // farthest corner
     fills.push({ fc, x0, y0, fw, fh, px, py, far, t: 0 }); dirty = true;
+    touchBox(x0 / dpr, y0 / dpr, (x1 + 1) / dpr, (y1 + 1) / dpr);
     pourSound();
     burst(x, y, 10, unit() * 0.25, css);
     return true;
@@ -695,6 +806,7 @@
   function clearPaint() {
     pctx.save(); pctx.setTransform(1, 0, 0, 1, 0, 0); pctx.clearRect(0, 0, paint.width, paint.height); pctx.restore();
     stamps.length = 0; fills.length = 0; dirty = false; wake();
+    resetUndo();
   }
 
   // ---------- Input: drag paints, a quick tap stamps (or fills, on a coloring page); every finger counts ----------
@@ -702,7 +814,9 @@
   let blank = true, idle = 0; // a blank page shows a hint finger after a moment
   cv.addEventListener('pointerdown', e => {
     e.preventDefault(); audio(); wake(); blank = false; idle = 0;
-    strokes.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now(), painting: false, travel: 0, color: pick(BRIGHT) });
+    const s = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now(), painting: false, travel: 0, color: pick(BRIGHT) };
+    if (mirrorOn()) { const mx = 2 * mirrorX() - e.clientX; s.mir = { x: mx, y: e.clientY, travel: 0, color: s.color }; } // its twin on the other side
+    strokes.set(e.pointerId, s);
   });
   cv.addEventListener('pointermove', e => {
     const s = strokes.get(e.pointerId); if (!s) return;
@@ -712,7 +826,7 @@
         if (Math.hypot(ev.clientX - s.x0, ev.clientY - s.y0) < TAP_MOVE) continue;
         s.painting = true; brushNote(s.y0);
       }
-      paintSegment(s, ev.clientX, ev.clientY);
+      paintBoth(s, ev.clientX, ev.clientY);
     }
   });
   const lift = e => {
@@ -726,7 +840,7 @@
         if (!page) addStamp(s.x0, s.y0);
         else if (!fillAt(s.x0, s.y0, strokeColor(s, unit() * 0.2))) burst(s.x0, s.y0, 10, unit() * 0.2);
       }
-      else { s.painting = true; paintSegment(s, s.x0 + 0.1, s.y0); }
+      else { s.painting = true; paintBoth(s, s.x0 + 0.1, s.y0); }
     }
   };
   addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
@@ -761,6 +875,8 @@
       // once it has wiggled into place, it becomes part of the picture
       if (s.t > 0.5) { drawStamp(pctx, s, 1); stamps.splice(i, 1); }
     }
+    // every finger is up and everything has settled into the picture: that was one action to undo
+    if (act && !strokes.size && !stamps.length && !fills.length) commitUndo();
   }
   function draw() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -773,6 +889,13 @@
     }
     if (page) ctx.drawImage(outline, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (mirrorOn()) {
+      // a soft dotted line down the middle shows where the mirror is
+      const mx = mirrorX(), top = page ? page.cy - page.S * 1.05 : 0, bot = page ? page.cy + page.S * 1.05 : H;
+      ctx.save(); ctx.setLineDash([2, 12]); ctx.lineCap = 'round'; ctx.lineWidth = 4;
+      ctx.strokeStyle = night() ? 'rgba(255,255,255,.3)' : 'rgba(255,111,177,.45)';
+      ctx.beginPath(); ctx.moveTo(mx, top); ctx.lineTo(mx, bot); ctx.stroke(); ctx.restore();
+    }
     for (const s of stamps) {
       const t = s.t / 0.5;
       // pop in big, wiggle, settle
@@ -837,14 +960,14 @@
 
   function openPanel() { endHold(); syncPanel(); panel.classList.add('open'); }
   function syncPanel() {
-    for (const k of ['brush', 'stamps', 'paper', 'palette', 'size', 'page'])
+    for (const k of ['brush', 'stamps', 'paper', 'palette', 'size', 'page', 'mirror'])
       document.querySelectorAll(`#panel [data-${k}]`).forEach(b => b.classList.toggle('on', b.dataset[k] === settings[k]));
-    document.querySelectorAll('#panel [data-bstyle]').forEach(b => b.classList.toggle('on', b.dataset.bstyle === (settings.brushStyle === 'crayon' ? 'crayon' : 'smooth')));
+    document.querySelectorAll('#panel [data-bstyle]').forEach(b => b.classList.toggle('on', b.dataset.bstyle === brushStyle()));
     document.getElementById('tSound').classList.toggle('off', !settings.sound);
   }
-  for (const k of ['brush', 'stamps', 'paper', 'palette', 'size'])
-    document.querySelectorAll(`#panel [data-${k}]`).forEach(b => b.onclick = () => { settings[k] = b.dataset[k]; saveSettings(); applyPaper(); syncPanel(); syncPalette(); if (k === 'paper') drawOutline(); });
-  document.querySelectorAll('#panel [data-bstyle]').forEach(b => b.onclick = () => { settings.brushStyle = b.dataset.bstyle; saveSettings(); syncPanel(); });
+  for (const k of ['brush', 'stamps', 'paper', 'palette', 'size', 'mirror'])
+    document.querySelectorAll(`#panel [data-${k}]`).forEach(b => b.onclick = () => { settings[k] = b.dataset[k]; saveSettings(); applyPaper(); syncPanel(); syncPalette(); if (k === 'paper') drawOutline(); wake(); });
+  document.querySelectorAll('#panel [data-bstyle]').forEach(b => b.onclick = () => { settings.brushStyle = b.dataset.bstyle; saveSettings(); syncPanel(); syncPalette(); });
   document.querySelectorAll('#panel [data-page]').forEach(b => b.onclick = () => { setPage(b.dataset.page); syncPanel(); });
 
   // ---------- Kid color buttons ----------
@@ -853,6 +976,7 @@
     palette.classList.toggle('hidden', settings.palette === 'hide');
     syncPages();
     palette.querySelectorAll('button[data-color]').forEach(b => b.classList.toggle('on', b.dataset.color === settings.brush));
+    syncTools();
   }
   // the picture button flips to the next coloring page (blank, sun, fish, ...)
   palette.querySelector('.page').addEventListener('pointerdown', e => {
@@ -862,8 +986,38 @@
   palette.querySelectorAll('button[data-color]').forEach((b, i) => b.addEventListener('pointerdown', e => {
     e.preventDefault(); audio();
     settings.brush = b.dataset.color; saveSettings(); syncPalette();
-    if (settings.sound && actx) tone(NOTES[i], actx.currentTime, 0.35, 'triangle', 0.12);
+    if (settings.sound && actx) tone(NOTES[i % NOTES.length], actx.currentTime, 0.35, 'triangle', 0.12);
   }));
+
+  // ---------- Big kid tools: brush, mirror, undo ----------
+  // Big kid gets them on screen; Little keeps just the colors (a toddler tapping undo would only see their picture vanish)
+  const tools = document.getElementById('tools'), brushBtn = document.getElementById('kBrush'), mirrorBtn = document.getElementById('kMirror');
+  const BRUSHES = ['smooth', 'crayon', 'glitter'], BRUSH_ICON = { smooth: '🖌️', crayon: '🖍️', glitter: '✨' };
+  const brushStyle = () => BRUSHES.includes(settings.brushStyle) ? settings.brushStyle : 'smooth';
+  let who = window.KidsGrownup && KidsGrownup.who() === 'little' ? 'little' : 'big';
+  addEventListener('kidswho', e => { who = e.detail === 'little' ? 'little' : 'big'; syncTools(); });
+  function syncTools() {
+    tools.classList.toggle('hidden', settings.palette === 'hide' || who === 'little');
+    brushBtn.textContent = BRUSH_ICON[brushStyle()];
+    mirrorBtn.classList.toggle('on', mirrorOn());
+  }
+  const bump = b => { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); };
+  brushBtn.addEventListener('pointerdown', e => {
+    e.preventDefault(); audio();
+    settings.brushStyle = BRUSHES[(BRUSHES.indexOf(brushStyle()) + 1) % BRUSHES.length]; saveSettings(); syncTools(); bump(brushBtn);
+    if (settings.sound && actx) tone(NOTES[2 + BRUSHES.indexOf(settings.brushStyle) * 2], actx.currentTime, 0.35, 'triangle', 0.12);
+  });
+  mirrorBtn.addEventListener('pointerdown', e => {
+    e.preventDefault(); audio();
+    settings.mirror = mirrorOn() ? 'off' : 'on'; saveSettings(); syncTools(); bump(mirrorBtn); wake();
+    if (settings.sound && actx) { const t = actx.currentTime; tone(NOTES[mirrorOn() ? 3 : 5], t, 0.3, 'triangle', 0.1); tone(NOTES[mirrorOn() ? 5 : 3], t + 0.08, 0.3, 'triangle', 0.1); }
+  });
+  undoBtn.addEventListener('pointerdown', e => {
+    e.preventDefault(); audio();
+    if (!undo()) return;
+    bump(undoBtn);
+    if (settings.sound && actx) { const t = actx.currentTime; tone(NOTES[4], t, 0.25, 'sine', 0.1); tone(NOTES[1], t + 0.07, 0.3, 'sine', 0.1); }
+  });
 
   // ---------- Picture strip (big screens): tap a picture to color it ----------
   const pagesEl = document.getElementById('pages');
@@ -927,6 +1081,7 @@
       stickerCount: stickers.size, stickerMB: +(stickerBytes / 1048576).toFixed(1),
       fillPoolCanvases: fillPool.length, fillPoolMB: +(fillPool.length * px / 1048576).toFixed(1), fillsInFlight: fills.length,
       regionMapMB: +(((labels ? labels.byteLength : 0) + (wall ? wall.byteLength : 0) + (runs ? runs.byteLength : 0) + (boxes ? boxes.byteLength : 0) + (runAt ? runAt.byteLength : 0)) / 1048576).toFixed(1),
+      undoSteps: undos.length, undoMB: +((undoBytes + base.width * base.height * 4) / 1048576).toFixed(1),
       savedPages: saved.size, savedKB: +(sizes.reduce((a, b) => a + b, 0) / 1024).toFixed(1) };
   };
   resize();
