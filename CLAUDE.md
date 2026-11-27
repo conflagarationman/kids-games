@@ -12,7 +12,8 @@ Touch web games for the owner's young kids (about 18 months to 5 years; the olde
 index.html              home page: one illustrated tile per game, plus its own ⚙️ for Play time
 sw.js  manifest.webmanifest  icon-180.png  icon-192.png  icon-512.png
                         the home page's offline cache and home-screen install ("Kids Games")
-shared/                 used by every page: KidsRounded.woff2 (+ OFL license), grownup.js, grownup.css
+shared/                 used by every page: KidsRounded.woff2 (+ OFL license), grownup.js, grownup.css;
+                        animals/: Kenney animal faces (CC0) used by Bubble Pop and Magic Paint
 README.md               game list (keep in sync when adding or changing a game)
 ROADMAP.md              backlog, ideas, history, open questions
 <game>/index.html       the whole game: inline CSS + JS, one full-screen <canvas>
@@ -44,7 +45,7 @@ Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/`
 - **Canvas:** size to `innerWidth/innerHeight` times `devicePixelRatio` (capped at 2), and lay out again on `resize`. Base sizes on `unit()` (`Math.min(W, H)` or a variant) so phones, iPads and monitors all work.
 - **Loop:** a `requestAnimationFrame` loop with `dt` clamped to 0.05.
 - **Input:** pointer events only, `touch-action: none`, with `contextmenu` and `gesturestart` prevented. Every finger counts (track by `pointerId`).
-- **Audio:** all Web Audio synthesized, with no sound files. Create or resume the `AudioContext` on the first pointerdown (`audio()`). Use the major pentatonic so random notes sound good.
+- **Audio:** Web Audio, synthesized. The one exception is Little Band's keyboard, which plays recorded notes (`little-band/sounds/`, FluidR3 GM, CC BY 3.0, credited in its panel) with the synth as the fallback. Create or resume the `AudioContext` on the first pointerdown (`audio()`). Use the major pentatonic so random notes sound good.
 - **Settings:** only settings are saved, in `localStorage` with every read and write in try/catch. Keys:
 
   | Game | Key |
@@ -65,7 +66,7 @@ Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/`
 - **Sound limiter:** every game puts a `DynamicsCompressorNode` (threshold -12 dB, knee 6, ratio 12, attack 0.003, release 0.25) between its master gain and `actx.destination`, so piles of sounds don't distort on tablet speakers.
 - **Offline (`sw.js`):** stale-while-revalidate over a fixed `FILES` list.
   - **Prefix cleanup:** all games share one origin, so `activate` may delete only caches starting with that game's prefix (`k.startsWith('<game>-')`). Never delete other games' caches.
-  - **Bump `CACHE` on every change.** Current versions: `bubble-pop-v14`, `magic-paint-v12`, `little-band-v11`, `web-hero-v9`, `brick-bash-v1`. Bumping gets installed copies to update.
+  - **Bump `CACHE` on every change.** Current versions: `bubble-pop-v15`, `magic-paint-v14`, `little-band-v12`, `web-hero-v9`, `brick-bash-v1`. Bumping gets installed copies to update.
   - **Home page:** the root `sw.js` (cache `home-v4`, prefix `home-`) caches the home page, its covers and tile icons, `shared/` and the unlisted `verses/` page. The home page also registers every game's own worker (`register('<game>/sw.js', { scope: '<game>/' })`), so one visit to the home page online makes every game work offline. Each game's narrower scope wins inside its folder. Bump `home-v*` whenever anything the root `FILES` lists changes.
   - **New files:** add any file the game needs to `FILES`. Every game also lists `../shared/KidsRounded.woff2`, `../shared/grownup.js` and `../shared/grownup.css` (same origin, so the paths work).
 - **Look:** soft pastel gradients and white-outlined shapes. Fonts are "Trebuchet MS" for UI and "Kids Rounded" (bundled Nunito ExtraBold, then "Arial Rounded MT Bold") for big glyphs; ink is `#2b2d5c`; the bright palette is `#ff3b3b #ff9a1f #f5c800 #22b84a #2f7bff #a04dff #ff4fb0`.
@@ -110,6 +111,7 @@ Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/`
 **Bubble Pop** (`bubble-pop/`)
 - **Origin:** first built in a session on the owner's Linux machine ("Linux beast") and copied here unchanged.
 - **Content modes:** animals, colors, letters, numbers, shapes, mix. Content is dealt from shuffled decks (`deal()`) so it doesn't repeat.
+- **Animal art:** `ANIMALS` rows are `[emoji, name, sound, art]`. `art` names a Kenney face in `../shared/animals/` (CC0), loaded up front into `ART`. `paintGlyph()` draws the face (fitted to 1.24x the glyph size) once it has loaded, else the emoji; `itemKey()` includes the art, so a face replaces its emoji stand-in on next use. The 20 animals are the ones the pack has (no cat, sheep, lion, bee or dinosaur since 2026-11-27); stickers saved for those stay in storage but no longer show.
 - **Two modes** (`who`, from `KidsGrownup.who()` and the `kidswho` event): settings are per mode in `bubblePop.kids.v1` as `{ little, big }`, with defaults in `DEFAULTS`. An old flat object migrates into `big`, and the key isn't bumped. `settings` always points at the current mode's object. **Little**: levels off (endless, the party every 12 pops), bubbles 1.2x (`size`), speed 0.4 (Extra slow), voice on, Find it off, no boss, storm or powers, and the sky shift on. **Big kid**: levels on at Standard, boss taps 12, storm and powers on. A switch (`applyWho()`) ends any boss, storm, power or open book, restarts at level 1 and refills the sky. Storm and powers only run in Big (`stormOn()`, `powersOn()`), and the panel hides the rows that belong to the other mode (`data-only`). The panel opens with a line saying which mode it is editing.
 - **Bubble count:** `maxBubbles()` covers about 22% of the screen with bubbles (8 to 18), with `baseR()` clamped between 36 and 80px. Rise speed is a share of `H` (`RISE`), so a trip takes the same time on any screen. The spawn timer keeps a steady flow; the cap is only a ceiling.
 - **Spawning:** `openX()` picks the most open bottom spot. Its fallback must stay a candidate spot: falling back to 0 caused a left-wall bias.
@@ -143,12 +145,13 @@ Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/`
 - **Page placement:** `pageBox()` keeps clear of the color buttons. On resize the page keeps its box so the paint still lines up, unless it no longer fits (then the page is re-placed and the paint cleared).
 - **Page memory:** each page (and blank paper) keeps its own painting. `leavePage()` snapshots the paint to an in-memory PNG blob, and `restorePage()` brings it back if the page box still matches. Clear clears only the current page.
 - **Saved paintings** (IndexedDB `magicPaint.paintings.v1`, store `pages`, keyPath `name`; a deliberate exception to "only settings are saved"): each row is `{ name ('' = blank paper), box, w, h, blobs[] }`, PNG blobs only and no extra canvases. `leavePage()` and a hidden or closing page (`visibilitychange` and `pagehide`, via `persistCurrent()`) write rows through `keep()`; `drop()` (Clear, a page that moved, or an emptied page) deletes the stored copy too. On load `store.all()` fills `saved` for `restorePage()`, so the current page returns at once and the others when switched to; a row is dropped when `sameBox` fails or the canvas size (`w`, `h`) changed. `gens` stops an encode still in flight from reviving a cleared painting. Every IndexedDB call fails silently (private mode, quota), and the game works exactly as before without it. Only a hidden page is certain to finish encoding; a bare `pagehide` may not.
+- **Animal stamps:** `STAMPS.animals` holds Kenney face names (`ART` maps each to its emoji stand-in); `sticker()` draws the face once it has loaded, else the emoji.
 - **Stickers:** stamps use the shared sticker look from a small least-recently-used cache (about 14MB). `?debug` exposes memory per cache through `window.__magicPaint()`.
 - **Picture button:** the 🖼️ button in `#palette` cycles `PAGE_ORDER`. On big screens (`bigStrip()`: shortest side at least 700px, with the color buttons shown) it hides, and `#pages` shows every page as a tile down the right side instead. Thumbnails are drawn once with `drawLines()`, `pageBox()` keeps clear of the strip, and tapping the current page's tile does nothing so it can't wipe the painting.
 
 **Little Band** (`little-band/`)
 - **Keyboard:** a real keyboard starting at middle C (MIDI 60), 1 or 2 octaves (auto when `range` is 0). Notes hold while the key is down (`startVoice()` returns `{stop}`), and sliding across keys plays a run.
-- **Sounds:** `VOICES` holds piano, bells, guitar and horn as additive oscillators with envelopes. `PADS` holds drum and clap.
+- **Sounds:** the keyboard plays recordings: `sounds/<voice>-<midi>.mp3` (FluidR3 GM by Frank Wen, CC BY 3.0: piano, glockenspiel, nylon guitar, trumpet), one every 3 semitones from 60 to 84 (`SAMPLE_NOTES`), each resampled a semitone up or down. `loadSamples()` fetches all 36 (730KB) when the `AudioContext` is made; each is scaled to a per-voice peak (`SAMPLE_PEAK`) and released with `SAMPLE_RELEASE`. `startVoice(name, midi)` uses `sampleVoice()` when the note is loaded, else the synth `VOICES` (additive oscillators). Recordings last 3.1s, so a held note fades out by then. `PADS` holds drum and clap (still synthesized). The credit line is in the grown-up panel.
 - **Layout:** portrait keeps keys piano-shaped (`maxKey = ww*6`) with a 2x3 instrument grid; landscape uses one row sharing the top line with the ⚙️.
 - **Key colors:** white keys use classroom bell colors (C red to B pink).
 - **Songs:** `SONGS` holds MIDI lists within C4–C5. The next key glows with a ⭐ inside it, and wrong keys just play.

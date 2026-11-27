@@ -170,13 +170,16 @@
 <script>
 (() => {
   // ---------- Content ----------
+  // [emoji, name, sound, art]: the art is a Kenney animal face (CC0, ../shared/animals/); the emoji only shows until it loads
   const ANIMALS = [
-    ['🐶', 'Dog', 'Woof woof!'], ['🐱', 'Cat', 'Meow!'], ['🐮', 'Cow', 'Moo!'], ['🐷', 'Pig', 'Oink oink!'],
-    ['🦆', 'Duck', 'Quack quack!'], ['🐑', 'Sheep', 'Baa!'], ['🦁', 'Lion', 'Roar!'], ['🐸', 'Frog', 'Ribbit!'],
-    ['🐴', 'Horse', 'Neigh!'], ['🦉', 'Owl', 'Hoo hoo!'], ['🐵', 'Monkey', 'Ooh ooh ah ah!'], ['🐔', 'Chicken', 'Bawk bawk!'],
-    ['🐘', 'Elephant', 'Toot!'], ['🐝', 'Bee', 'Buzz!'], ['🐍', 'Snake', 'Hiss!'], ['🐻', 'Bear', 'Grr!'],
-    ['🐳', 'Whale', 'Splash!'], ['🐰', 'Bunny', 'Hop hop!'], ['🐧', 'Penguin', 'Waddle waddle!'], ['🦖', 'Dinosaur', 'Rawr!'],
+    ['🐶', 'Dog', 'Woof woof!', 'dog'], ['🐮', 'Cow', 'Moo!', 'cow'], ['🐷', 'Pig', 'Oink oink!', 'pig'], ['🦆', 'Duck', 'Quack quack!', 'duck'],
+    ['🐸', 'Frog', 'Ribbit!', 'frog'], ['🐴', 'Horse', 'Neigh!', 'horse'], ['🦉', 'Owl', 'Hoo hoo!', 'owl'], ['🐵', 'Monkey', 'Ooh ooh ah ah!', 'monkey'],
+    ['🐔', 'Chicken', 'Bawk bawk!', 'chicken'], ['🐘', 'Elephant', 'Toot!', 'elephant'], ['🐍', 'Snake', 'Hiss!', 'snake'], ['🐻', 'Bear', 'Grr!', 'bear'],
+    ['🐳', 'Whale', 'Splash!', 'whale'], ['🐰', 'Bunny', 'Hop hop!', 'rabbit'], ['🐧', 'Penguin', 'Waddle waddle!', 'penguin'], ['🦒', 'Giraffe', 'Munch munch!', 'giraffe'],
+    ['🐼', 'Panda', 'Nom nom!', 'panda'], ['🦓', 'Zebra', 'Stripes!', 'zebra'], ['🦛', 'Hippo', 'Big yawn!', 'hippo'], ['🐊', 'Crocodile', 'Snap snap!', 'crocodile'],
   ];
+  const ART = {}; // art name -> Image
+  const artReady = name => { const im = ART[name]; return !!(im && im.complete && im.naturalWidth); };
   const COLORS = [
     ['Red', '#ff3b3b'], ['Orange', '#ff9a1f'], ['Yellow', '#ffe11f'], ['Green', '#34d058'],
     ['Blue', '#2f7bff'], ['Purple', '#a04dff'], ['Pink', '#ff6fc8'], ['Brown', '#9a5a2c'],
@@ -200,7 +203,7 @@
   function makeItem(mode) {
     if (mode === 'mix') mode = pick(['animals', 'animals', 'colors', 'letters', 'numbers', 'shapes']);
     switch (mode) {
-      case 'animals': { const [e, n, s] = deal(ANIMALS); return { kind: 'emoji', glyph: e, say: `${n}! ${s}`, id: 'a' + n, ask: `the ${n.toLowerCase()}` }; }
+      case 'animals': { const [e, n, s, art] = deal(ANIMALS); return { kind: 'emoji', glyph: e, art, say: `${n}! ${s}`, id: 'a' + n, ask: `the ${n.toLowerCase()}` }; }
       case 'colors':  { const [n, c] = deal(COLORS); return { kind: 'color', color: c, say: n + '!', id: 'c' + n, ask: `the ${n.toLowerCase()} one` }; }
       case 'letters': { const l = deal(LETTERS); return { kind: 'text', glyph: l, color: pick(BRIGHT), say: `${l}! ${l} is for ${LETTER_WORDS[l]}`, id: 'l' + l, ask: `the letter ${l}` }; }
       case 'numbers': { const n = 1 + ((Math.random() * 10) | 0); return { kind: 'text', glyph: String(n), color: pick(BRIGHT), say: n + '!', count: n, id: 'n' + n, ask: `number ${n}` }; }
@@ -943,7 +946,7 @@
   try { const a = JSON.parse(localStorage.getItem(STICK_KEY)); if (Array.isArray(a)) for (const id of a) if (typeof id === 'string') stickers.add(id); } catch (e) {}
   const saveStickers = () => { try { localStorage.setItem(STICK_KEY, JSON.stringify([...stickers])); } catch (e) {} };
   const CATALOG = [
-    { icon: '🐶', label: 'Animals', items: ANIMALS.map(([e, n]) => ({ id: 'a' + n, name: n, item: { kind: 'emoji', glyph: e } })) },
+    { icon: '🐶', label: 'Animals', items: ANIMALS.map(([e, n, , art]) => ({ id: 'a' + n, name: n, item: { kind: 'emoji', glyph: e, art } })) },
     { icon: '🎨', label: 'Colors', items: COLORS.map(([n, c]) => ({ id: 'c' + n, name: n, item: { kind: 'color', color: c } })) },
     { icon: '🔤', label: 'Letters', items: LETTERS.map((l, i) => ({ id: 'l' + l, name: l, item: { kind: 'text', glyph: l, color: BRIGHT[i % 7] } })) },
     { icon: '🔢', label: 'Numbers', items: Array.from({ length: 10 }, (_, i) => ({ id: 'n' + (i + 1), name: String(i + 1), item: { kind: 'text', glyph: String(i + 1), color: BRIGHT[i % 7] } })) },
@@ -1467,7 +1470,11 @@
   // the bare glyph, no outline: startSticker() builds the shared sticker look around it
   function paintGlyph(g, item, x, y, size) {
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    if (item.kind === 'emoji') {
+    if (item.art && artReady(item.art)) {
+      // an animal face, fitted into the box an emoji would fill
+      const im = ART[item.art], k = size * 1.24 / Math.max(im.naturalWidth, im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
+      g.imageSmoothingQuality = 'high'; g.drawImage(im, x - w / 2, y - h / 2, w, h);
+    } else if (item.kind === 'emoji') {
       g.fillStyle = '#000'; // color emoji take on the fill's transparency, so keep it solid
       g.font = `${size * 1.2}px ${EMOJI_FONT}`;
       g.fillText(item.glyph, x, y + size * 0.08);
@@ -1530,7 +1537,13 @@
   // Nothing is ever built inside a frame that draws. buildSprites() queues every master the current mode
   // can need; the loop builds them a little per frame, urgent requests (a bubble that just spawned, a new
   // target) first. Until a master is ready it is drawn the old way, uncached.
-  const itemKey = item => item.kind + '|' + (item.glyph || item.shape);
+  const itemKey = item => item.kind + '|' + (item.art && artReady(item.art) ? 'art:' + item.art : item.glyph || item.shape);
+  // load every animal face up front; when one arrives its emoji stand-in is dropped and the face is built on next use
+  for (const [e, , , art] of ANIMALS) {
+    const im = new Image();
+    im.onload = () => { itemSprites.delete('emoji|' + e); if (typeof queueWarm === 'function') queueWarm(); };
+    im.src = `../shared/animals/${art}.png`; ART[art] = im;
+  }
   const urgent = new Map(), warm = [], queued = new Set();
   let job = null; // the item master being built, a few stamps per frame
   function want(task, now) {
@@ -1575,7 +1588,7 @@
     if (settings.levels || DEBUG_STORM) out.push(HAND, STAR); // the boss hint and the break card's stars
     if (stormOn() || DEBUG_STORM) out.push(CROWN);
     if (powersOn() || POWER_DEBUG) for (const pw of POWERS) out.push({ kind: 'emoji', glyph: pw.icon });
-    if (all || m === 'animals') for (const a of ANIMALS) out.push({ kind: 'emoji', glyph: a[0] });
+    if (all || m === 'animals') for (const a of ANIMALS) out.push({ kind: 'emoji', glyph: a[0], art: a[3] });
     if (all || m === 'letters') for (const l of LETTERS) out.push({ kind: 'text', glyph: l });
     if (all || m === 'numbers') for (let n = 1; n <= 10; n++) out.push({ kind: 'text', glyph: String(n) });
     if (all || m === 'shapes') for (const sh of SHAPES) out.push({ kind: 'shape', shape: sh });

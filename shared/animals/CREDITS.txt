@@ -1,0 +1,3 @@
+Animal faces: "Animal Pack Redux" by Kenney (www.kenney.nl), CC0 / public domain.
+https://opengameart.org/content/animal-pack-redux
+Cut from the pack's vector sheet (round style) at 4x, then sized to 320px and reduced to 128 colors.

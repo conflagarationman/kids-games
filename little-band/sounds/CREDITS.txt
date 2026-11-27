@@ -1,0 +1,4 @@
+Piano, bells (glockenspiel), guitar (nylon) and horn (trumpet) notes: FluidR3 GM SoundFont by Frank Wen,
+licensed under Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/).
+Rendered to MP3 by the MIDI.js Soundfonts project: https://github.com/gleitz/midi-js-soundfonts
+Unchanged; one note every 3 semitones from C4 (60) to C6 (84), named <instrument>-<midi>.mp3.

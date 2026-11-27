@@ -1,7 +1,8 @@
 // Offline support: cache everything, serve from cache, refresh in the background when online.
 // All the games share one site, so only clear out this game's own old caches.
-const CACHE = 'little-band-v11';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', '../shared/KidsRounded.woff2', '../shared/grownup.js', '../shared/grownup.css'];
+const CACHE = 'little-band-v12';
+const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', '../shared/KidsRounded.woff2', '../shared/grownup.js', '../shared/grownup.css',
+  './sounds/piano-60.mp3', './sounds/piano-63.mp3', './sounds/piano-66.mp3', './sounds/piano-69.mp3', './sounds/piano-72.mp3', './sounds/piano-75.mp3', './sounds/piano-78.mp3', './sounds/piano-81.mp3', './sounds/piano-84.mp3', './sounds/bells-60.mp3', './sounds/bells-63.mp3', './sounds/bells-66.mp3', './sounds/bells-69.mp3', './sounds/bells-72.mp3', './sounds/bells-75.mp3', './sounds/bells-78.mp3', './sounds/bells-81.mp3', './sounds/bells-84.mp3', './sounds/guitar-60.mp3', './sounds/guitar-63.mp3', './sounds/guitar-66.mp3', './sounds/guitar-69.mp3', './sounds/guitar-72.mp3', './sounds/guitar-75.mp3', './sounds/guitar-78.mp3', './sounds/guitar-81.mp3', './sounds/guitar-84.mp3', './sounds/horn-60.mp3', './sounds/horn-63.mp3', './sounds/horn-66.mp3', './sounds/horn-69.mp3', './sounds/horn-72.mp3', './sounds/horn-75.mp3', './sounds/horn-78.mp3', './sounds/horn-81.mp3', './sounds/horn-84.mp3'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

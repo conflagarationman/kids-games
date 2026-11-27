@@ -1,7 +1,8 @@
 // Offline support: cache everything, serve from cache, refresh in the background when online.
 // All the games share one site, so only clear out this game's own old caches.
-const CACHE = 'bubble-pop-v14';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', '../shared/KidsRounded.woff2', '../shared/grownup.js', '../shared/grownup.css'];
+const CACHE = 'bubble-pop-v15';
+const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', '../shared/KidsRounded.woff2', '../shared/grownup.js', '../shared/grownup.css',
+  '../shared/animals/dog.png', '../shared/animals/cow.png', '../shared/animals/pig.png', '../shared/animals/duck.png', '../shared/animals/frog.png', '../shared/animals/horse.png', '../shared/animals/owl.png', '../shared/animals/monkey.png', '../shared/animals/chicken.png', '../shared/animals/elephant.png', '../shared/animals/snake.png', '../shared/animals/bear.png', '../shared/animals/whale.png', '../shared/animals/rabbit.png', '../shared/animals/penguin.png', '../shared/animals/giraffe.png', '../shared/animals/panda.png', '../shared/animals/zebra.png', '../shared/animals/hippo.png', '../shared/animals/crocodile.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

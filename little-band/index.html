@@ -31,6 +31,7 @@
   .card { background: #fff; border-radius: 24px; padding: 20px 22px; width: min(420px, 92%); color: #2b2d5c; box-shadow: 0 12px 40px rgba(0,0,0,.25); margin: auto; }
   .card h2 { margin: 0 0 4px; font-family: "Kids Rounded", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif; }
   .card p { margin: 0 0 14px; font-size: 13px; opacity: .7; }
+  .card p.credit { font-size: 11px; opacity: .5; margin: 10px 0 0; text-align: center; }
   .label { font-weight: 800; font-size: 14px; margin: 12px 0 6px; }
   .modes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
   .modes button, .toggles button, .done, .home { padding: 12px 8px; border-radius: 14px; border: 3px solid transparent; background: #eef0ff; font-weight: 800; font-size: 15px; color: #2b2d5c; cursor: pointer; }
@@ -82,6 +83,7 @@
       <button id="tFull" style="grid-column: span 2">⛶ Full screen</button>
     </div>
     <div data-kg-panel></div>
+    <p class="credit">Piano, bells, guitar and horn: FluidR3 GM by Frank Wen, CC BY 3.0.</p>
     <a class="home" id="home" href="../">🏠 All games</a>
     <button class="done" id="done">Let's play!</button>
   </div>
@@ -113,6 +115,7 @@
         master.connect(limiter); limiter.connect(trim); trim.connect(actx.destination);
         noiseBuf = actx.createBuffer(1, actx.sampleRate * 0.5, actx.sampleRate);
         const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        loadSamples();
       } catch (e) {}
     }
     if (actx && actx.state === 'suspended' && !asleep) actx.resume();
@@ -129,10 +132,58 @@
     horn: { icon: '🎺', parts: [['square', 1, 0.6], ['sawtooth', 1.004, 0.5]], peak: 0.13, attack: 0.06, tau: 0, release: 0.1, filter: 1500 },
   };
   const MAX_VOICES = 10, liveVoices = []; // key voices still sounding, oldest first
-  function startVoice(name, freq) {
+
+  // Recorded instruments: FluidR3 GM by Frank Wen (CC BY 3.0, see sounds/CREDITS.txt), one note every 3 semitones
+  // from C4 to C6; each recording plays its neighbours a semitone up or down. Until a note has loaded (or if it
+  // can't), the synth voice above plays instead. Each recording is scaled to the same peak, set per instrument.
+  const SAMPLE_NOTES = [60, 63, 66, 69, 72, 75, 78, 81, 84];
+  const SAMPLE_PEAK = { piano: 0.5, bells: 0.36, guitar: 0.5, horn: 0.3 };
+  const SAMPLE_RELEASE = { piano: 0.12, bells: 0.5, guitar: 0.25, horn: 0.08 };
+  const samples = {}; // voice -> Map(midi -> { buf, gain })
+  function loadSamples() {
+    for (const name in VOICES) {
+      samples[name] = new Map();
+      for (const m of SAMPLE_NOTES) {
+        fetch(`sounds/${name}-${m}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject())
+          .then(b => new Promise((ok, no) => actx.decodeAudioData(b, ok, no)))
+          .then(buf => {
+            let peak = 0; for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) { const a = d[i] < 0 ? -d[i] : d[i]; if (a > peak) peak = a; } }
+            samples[name].set(m, { buf, gain: SAMPLE_PEAK[name] / (peak || 1) });
+          }).catch(() => {});
+      }
+    }
+  }
+  function sampleVoice(name, midi) {
+    const set = samples[name]; if (!set) return null;
+    let best = null, bd = 3;
+    for (const [m, smp] of set) { const d = Math.abs(midi - m); if (d < bd) { bd = d; best = { m, smp }; } }
+    if (!best || bd > 1) return null;
+    const t = actx.currentTime, src = actx.createBufferSource(), g = actx.createGain();
+    src.buffer = best.smp.buf; src.playbackRate.value = 2 ** ((midi - best.m) / 12);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(best.smp.gain, t + 0.004);
+    src.connect(g).connect(master); src.start(t);
+    let done = false;
+    const voice = {
+      end(fade) {
+        if (done) return; done = true; liveVoices.splice(liveVoices.indexOf(voice), 1);
+        const now = actx.currentTime, rel = SAMPLE_RELEASE[name];
+        if (g.gain.cancelAndHoldAtTime) g.gain.cancelAndHoldAtTime(now);
+        else { g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(g.gain.value, now); }
+        if (fade) { g.gain.linearRampToValueAtTime(0, now + fade); src.stop(now + fade + 0.01); }
+        else { g.gain.setTargetAtTime(0, now, rel); src.stop(now + rel * 8); }
+      },
+      stop() { voice.end(0); },
+    };
+    src.onended = () => { if (!done) { done = true; liveVoices.splice(liveVoices.indexOf(voice), 1); } };
+    liveVoices.push(voice);
+    return voice;
+  }
+
+  function startVoice(name, midi) {
     // a crowd of held notes only turns to mush, so the oldest steps aside for the newest
     while (liveVoices.length >= MAX_VOICES) liveVoices[0].end(0.03);
-    const v = VOICES[name], t = actx.currentTime;
+    const rec = sampleVoice(name, midi); if (rec) return rec;
+    const freq = midiFreq(midi), v = VOICES[name], t = actx.currentTime;
     const g = actx.createGain();
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(v.peak, t + v.attack);
@@ -292,7 +343,7 @@
   }
   const confetti = [];
   const BRIGHT = ['#ff3b3b', '#ff9a1f', '#f5c800', '#22b84a', '#2f7bff', '#a04dff', '#ff4fb0'];
-  function blip(name, midi, ms) { if (settings.sound && audio()) { const v = startVoice(name, midiFreq(midi)); setTimeout(() => v.stop(), ms); } }
+  function blip(name, midi, ms) { if (settings.sound && audio()) { const v = startVoice(name, midi); setTimeout(() => v.stop(), ms); } }
   function celebrate() {
     [0, 4, 7, 12].forEach((n, i) => setTimeout(() => blip('bells', 72 + n, 300), 300 + i * 120));
     for (let k = 0; k < 120; k++) confetti.push({ x: Math.random() * W, y: -20 - Math.random() * H * 0.5, vx: (Math.random() - 0.5) * 60, vy: 120 + Math.random() * 160,
@@ -320,7 +371,7 @@
     songStep(k.midi);
     puff(k, ['♪', '♫', '♩', '♬'][(Math.random() * 4) | 0]);
     if (!settings.sound || !audio()) return null;
-    return startVoice(settings.voice, midiFreq(k.midi));
+    return startVoice(settings.voice, k.midi);
   }
   function releaseKey(f) {
     if (!f || !f.key) return;
@@ -368,7 +419,7 @@
       const k = keys.find(k => k.midi === ev.midi);
       bump(ghost, ev.midi, 1);
       if (k) puff(k, '♪');
-      const v = settings.sound ? startVoice(ev.voice, midiFreq(ev.midi)) : null;
+      const v = settings.sound ? startVoice(ev.voice, ev.midi) : null;
       if (v) P.voices.add(v);
       P.timers.push(setTimeout(() => {
         if (v) { v.stop(); P.voices.delete(v); }
