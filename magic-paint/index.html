@@ -142,13 +142,13 @@
 (() => {
   // ---------- Content ----------
   const STAMPS = {
-    animals: ['dog', 'cow', 'pig', 'duck', 'frog', 'rabbit', 'bear', 'penguin', 'monkey', 'panda', 'elephant', 'giraffe'], // Kenney faces, see ART
+    animals: ['dog', 'cow', 'pig', 'duck', 'frog', 'rabbit', 'bear', 'penguin', 'monkey', 'panda', 'elephant', 'giraffe', 'cat', 'lion', 'dinosaur'], // animal faces, see ART
     shapes:  ['⭐', '❤️', '🟣', '🔷', '🟡', '🟩', '🔺'],
     nature:  ['🌸', '🌻', '🌈', '☀️', '🌙', '🍎', '🍓', '🦋', '🐞', '🍄'],
   };
   STAMPS.mix = [...STAMPS.animals, ...STAMPS.shapes, ...STAMPS.nature];
-  // Animal stamps are Kenney animal faces (CC0, ../shared/animals/), the same art as Bubble Pop's; the emoji only shows until a face loads
-  const ART = { dog: '🐶', cow: '🐮', pig: '🐷', duck: '🦆', frog: '🐸', rabbit: '🐰', bear: '🐻', penguin: '🐧', monkey: '🐵', panda: '🐼', elephant: '🐘', giraffe: '🦒' };
+  // Animal stamps are the animal faces in ../shared/animals/ (Kenney CC0, plus Twemoji CC BY 4.0), the same art as Bubble Pop's; the emoji only shows until a face loads
+  const ART = { dog: '🐶', cow: '🐮', pig: '🐷', duck: '🦆', frog: '🐸', rabbit: '🐰', bear: '🐻', penguin: '🐧', monkey: '🐵', panda: '🐼', elephant: '🐘', giraffe: '🦒', cat: '🐱', lion: '🦁', dinosaur: '🦖' };
   const artImg = {};
   for (const name in ART) { const im = new Image(); im.src = `../shared/animals/${name}.png`; artImg[name] = im; }
   const artReady = name => { const im = artImg[name]; return !!(im && im.complete && im.naturalWidth); };

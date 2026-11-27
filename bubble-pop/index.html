@@ -170,13 +170,15 @@
 <script>
 (() => {
   // ---------- Content ----------
-  // [emoji, name, sound, art]: the art is a Kenney animal face (CC0, ../shared/animals/); the emoji only shows until it loads
+  // [emoji, name, sound, art]: the art is an animal face in ../shared/animals/ (Kenney CC0, plus five Twemoji CC BY 4.0); the emoji only shows until it loads
   const ANIMALS = [
     ['🐶', 'Dog', 'Woof woof!', 'dog'], ['🐮', 'Cow', 'Moo!', 'cow'], ['🐷', 'Pig', 'Oink oink!', 'pig'], ['🦆', 'Duck', 'Quack quack!', 'duck'],
     ['🐸', 'Frog', 'Ribbit!', 'frog'], ['🐴', 'Horse', 'Neigh!', 'horse'], ['🦉', 'Owl', 'Hoo hoo!', 'owl'], ['🐵', 'Monkey', 'Ooh ooh ah ah!', 'monkey'],
     ['🐔', 'Chicken', 'Bawk bawk!', 'chicken'], ['🐘', 'Elephant', 'Toot!', 'elephant'], ['🐍', 'Snake', 'Hiss!', 'snake'], ['🐻', 'Bear', 'Grr!', 'bear'],
     ['🐳', 'Whale', 'Splash!', 'whale'], ['🐰', 'Bunny', 'Hop hop!', 'rabbit'], ['🐧', 'Penguin', 'Waddle waddle!', 'penguin'], ['🦒', 'Giraffe', 'Munch munch!', 'giraffe'],
     ['🐼', 'Panda', 'Nom nom!', 'panda'], ['🦓', 'Zebra', 'Stripes!', 'zebra'], ['🦛', 'Hippo', 'Big yawn!', 'hippo'], ['🐊', 'Crocodile', 'Snap snap!', 'crocodile'],
+    ['🐱', 'Cat', 'Meow!', 'cat'], ['🦁', 'Lion', 'Roar!', 'lion'], ['🐑', 'Sheep', 'Baa!', 'sheep'], ['🐝', 'Bee', 'Buzz!', 'bee'],
+    ['🦖', 'Dinosaur', 'Rawr!', 'dinosaur'],
   ];
   const ART = {}; // art name -> Image
   const artReady = name => { const im = ART[name]; return !!(im && im.complete && im.naturalWidth); };

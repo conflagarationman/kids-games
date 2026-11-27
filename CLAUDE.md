@@ -13,7 +13,7 @@ index.html              home page: one illustrated tile per game, plus its own â
 sw.js  manifest.webmanifest  icon-180.png  icon-192.png  icon-512.png
                         the home page's offline cache and home-screen install ("Kids Games")
 shared/                 used by every page: KidsRounded.woff2 (+ OFL license), grownup.js, grownup.css;
-                        animals/: Kenney animal faces (CC0) used by Bubble Pop and Magic Paint
+                        animals/: animal faces used by Bubble Pop and Magic Paint (Kenney CC0; cat, lion, sheep, bee, dinosaur are Twemoji CC BY 4.0; credits in CREDITS.txt)
 README.md               game list (keep in sync when adding or changing a game)
 ROADMAP.md              backlog, ideas, history, open questions
 <game>/index.html       the whole game: inline CSS + JS, one full-screen <canvas>
@@ -66,7 +66,7 @@ Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/`
 - **Sound limiter:** every game puts a `DynamicsCompressorNode` (threshold -12 dB, knee 6, ratio 12, attack 0.003, release 0.25) between its master gain and `actx.destination`, so piles of sounds don't distort on tablet speakers.
 - **Offline (`sw.js`):** stale-while-revalidate over a fixed `FILES` list.
   - **Prefix cleanup:** all games share one origin, so `activate` may delete only caches starting with that game's prefix (`k.startsWith('<game>-')`). Never delete other games' caches.
-  - **Bump `CACHE` on every change.** Current versions: `bubble-pop-v15`, `magic-paint-v14`, `little-band-v12`, `web-hero-v9`, `brick-bash-v1`. Bumping gets installed copies to update.
+  - **Bump `CACHE` on every change.** Current versions: `bubble-pop-v16`, `magic-paint-v15`, `little-band-v12`, `web-hero-v9`, `brick-bash-v1`. Bumping gets installed copies to update.
   - **Home page:** the root `sw.js` (cache `home-v4`, prefix `home-`) caches the home page, its covers and tile icons, `shared/` and the unlisted `verses/` page. The home page also registers every game's own worker (`register('<game>/sw.js', { scope: '<game>/' })`), so one visit to the home page online makes every game work offline. Each game's narrower scope wins inside its folder. Bump `home-v*` whenever anything the root `FILES` lists changes.
   - **New files:** add any file the game needs to `FILES`. Every game also lists `../shared/KidsRounded.woff2`, `../shared/grownup.js` and `../shared/grownup.css` (same origin, so the paths work).
 - **Look:** soft pastel gradients and white-outlined shapes. Fonts are "Trebuchet MS" for UI and "Kids Rounded" (bundled Nunito ExtraBold, then "Arial Rounded MT Bold") for big glyphs; ink is `#2b2d5c`; the bright palette is `#ff3b3b #ff9a1f #f5c800 #22b84a #2f7bff #a04dff #ff4fb0`.
@@ -111,7 +111,7 @@ Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/`
 **Bubble Pop** (`bubble-pop/`)
 - **Origin:** first built in a session on the owner's Linux machine ("Linux beast") and copied here unchanged.
 - **Content modes:** animals, colors, letters, numbers, shapes, mix. Content is dealt from shuffled decks (`deal()`) so it doesn't repeat.
-- **Animal art:** `ANIMALS` rows are `[emoji, name, sound, art]`. `art` names a Kenney face in `../shared/animals/` (CC0), loaded up front into `ART`. `paintGlyph()` draws the face (fitted to 1.24x the glyph size) once it has loaded, else the emoji; `itemKey()` includes the art, so a face replaces its emoji stand-in on next use. The 20 animals are the ones the pack has (no cat, sheep, lion, bee or dinosaur since 2026-11-27); stickers saved for those stay in storage but no longer show.
+- **Animal art:** `ANIMALS` rows are `[emoji, name, sound, art]`. `art` names a Kenney face in `../shared/animals/` (CC0), loaded up front into `ART`. `paintGlyph()` draws the face (fitted to 1.24x the glyph size) once it has loaded, else the emoji; `itemKey()` includes the art, so a face replaces its emoji stand-in on next use. 25 animals: 20 from Kenney's pack, plus cat, lion, sheep, bee and dinosaur from Twemoji (the owner's pick, 2026-11-27) because Kenney has none.
 - **Two modes** (`who`, from `KidsGrownup.who()` and the `kidswho` event): settings are per mode in `bubblePop.kids.v1` as `{ little, big }`, with defaults in `DEFAULTS`. An old flat object migrates into `big`, and the key isn't bumped. `settings` always points at the current mode's object. **Little**: levels off (endless, the party every 12 pops), bubbles 1.2x (`size`), speed 0.4 (Extra slow), voice on, Find it off, no boss, storm or powers, and the sky shift on. **Big kid**: levels on at Standard, boss taps 12, storm and powers on. A switch (`applyWho()`) ends any boss, storm, power or open book, restarts at level 1 and refills the sky. Storm and powers only run in Big (`stormOn()`, `powersOn()`), and the panel hides the rows that belong to the other mode (`data-only`). The panel opens with a line saying which mode it is editing.
 - **Bubble count:** `maxBubbles()` covers about 22% of the screen with bubbles (8 to 18), with `baseR()` clamped between 36 and 80px. Rise speed is a share of `H` (`RISE`), so a trip takes the same time on any screen. The spawn timer keeps a steady flow; the cap is only a ceiling.
 - **Spawning:** `openX()` picks the most open bottom spot. Its fallback must stay a candidate spot: falling back to 0 caused a left-wall bias.

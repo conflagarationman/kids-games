@@ -1,3 +1,7 @@
 Animal faces: "Animal Pack Redux" by Kenney (www.kenney.nl), CC0 / public domain.
 https://opengameart.org/content/animal-pack-redux
 Cut from the pack's vector sheet (round style) at 4x, then sized to 320px and reduced to 128 colors.
+
+cat, lion, sheep, bee, dinosaur: Twemoji (https://github.com/jdecked/twemoji), graphics licensed CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Copyright Twitter, Inc and other contributors.
+Rendered from the SVGs at 320px and reduced to 128 colors; otherwise unchanged.
