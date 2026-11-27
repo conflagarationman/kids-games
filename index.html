@@ -104,6 +104,13 @@
       <div><b>Web Hero!</b><span>Shoot webs to knock over towers of trucks and cars</span></div>
     </div>
   </a>
+  <a class="game" href="brick-bash/" style="--accent: #7c5cff; --tint: #ffd6e8">
+    <div class="cover"><img src="brick-bash/cover.svg" alt="A smiling ball bouncing off a paddle into rows of rainbow bricks"><span class="play">Play</span></div>
+    <div class="info">
+      <img src="brick-bash/icon-192.png" alt="">
+      <div><b>Brick Bash!</b><span>Bounce a happy ball to break rainbow bricks</span></div>
+    </div>
+  </a>
 </main>
 <script src="shared/grownup.js"></script>
 <script>
@@ -123,7 +130,7 @@
   // makes all of them work offline, even games nobody has opened yet. Only works over HTTPS or localhost.
   if ('serviceWorker' in navigator && window.isSecureContext) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
-    addEventListener('load', () => ['bubble-pop', 'magic-paint', 'little-band', 'web-hero'].forEach(g =>
+    addEventListener('load', () => ['bubble-pop', 'magic-paint', 'little-band', 'web-hero', 'brick-bash'].forEach(g =>
       navigator.serviceWorker.register(`${g}/sw.js`, { scope: `${g}/` }).catch(() => {})));
   }
 })();

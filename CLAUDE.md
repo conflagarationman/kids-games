@@ -22,7 +22,7 @@ ROADMAP.md              backlog, ideas, history, open questions
 <game>/cover.svg        800x500 cover for the home-page tile
 ```
 
-Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/` (web-hero also vendors `matter.min.js`, Matter.js 0.19.0, MIT).
+Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/` (web-hero also vendors `matter.min.js`, Matter.js 0.19.0, MIT; brick-bash has sprites in `art/`, Kenney CC0).
 
 ## Design rules (from research on toddler touch design; see ROADMAP.md for sources)
 
@@ -56,6 +56,7 @@ Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/` (web-hero also
   | Little Band | `littleBand.kids.v2` |
   | Little Band last recording | `littleBand.take.v1` (the take's event list, progress: another deliberate exception to "only settings are saved") |
   | Web Hero | `webHero.kids.v1` |
+  | Brick Bash | `brickBash.kids.v1` (`{ little, big }`) |
   | Magic Paint paintings | IndexedDB `magicPaint.paintings.v1`, store `pages` (PNG blobs per page, progress: the third exception to "only settings are saved") |
 
   Bump the key's version only if old saved values would break the game. New settings just get a default in the `settings` object.
@@ -64,8 +65,8 @@ Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/` (web-hero also
 - **Sound limiter:** every game puts a `DynamicsCompressorNode` (threshold -12 dB, knee 6, ratio 12, attack 0.003, release 0.25) between its master gain and `actx.destination`, so piles of sounds don't distort on tablet speakers.
 - **Offline (`sw.js`):** stale-while-revalidate over a fixed `FILES` list.
   - **Prefix cleanup:** all games share one origin, so `activate` may delete only caches starting with that game's prefix (`k.startsWith('<game>-')`). Never delete other games' caches.
-  - **Bump `CACHE` on every change.** Current versions: `bubble-pop-v14`, `magic-paint-v12`, `little-band-v11`, `web-hero-v9`. Bumping gets installed copies to update.
-  - **Home page:** the root `sw.js` (cache `home-v3`, prefix `home-`) caches the home page, its covers and tile icons, `shared/` and the unlisted `verses/` page. The home page also registers every game's own worker (`register('<game>/sw.js', { scope: '<game>/' })`), so one visit to the home page online makes every game work offline. Each game's narrower scope wins inside its folder. Bump `home-v*` whenever anything the root `FILES` lists changes.
+  - **Bump `CACHE` on every change.** Current versions: `bubble-pop-v14`, `magic-paint-v12`, `little-band-v11`, `web-hero-v9`, `brick-bash-v1`. Bumping gets installed copies to update.
+  - **Home page:** the root `sw.js` (cache `home-v4`, prefix `home-`) caches the home page, its covers and tile icons, `shared/` and the unlisted `verses/` page. The home page also registers every game's own worker (`register('<game>/sw.js', { scope: '<game>/' })`), so one visit to the home page online makes every game work offline. Each game's narrower scope wins inside its folder. Bump `home-v*` whenever anything the root `FILES` lists changes.
   - **New files:** add any file the game needs to `FILES`. Every game also lists `../shared/KidsRounded.woff2`, `../shared/grownup.js` and `../shared/grownup.css` (same origin, so the paths work).
 - **Look:** soft pastel gradients and white-outlined shapes. Fonts are "Trebuchet MS" for UI and "Kids Rounded" (bundled Nunito ExtraBold, then "Arial Rounded MT Bold") for big glyphs; ink is `#2b2d5c`; the bright palette is `#ff3b3b #ff9a1f #f5c800 #22b84a #2f7bff #a04dff #ff4fb0`.
 
@@ -172,3 +173,16 @@ Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/` (web-hero also
 - **Sizing:** `u = max(min(W, H*1.5)/14, min(W/10, H/16))`. The second term stops tall screens from getting a tiny world under a huge sky.
 - **Tuning calls:** ball radius about `0.4*unit`, pull cap about `3.5*unit`, ball density 0.016, hero drawn at 1.15x. Big levels use the right 67% of the width.
 - **Vehicles:** drawn by hand (`paintVehicle` to a sprite per type and size, `drawVehicle` adds live spinning wheels), in the city's flat style, always facing the hero. No faces on vehicles (that's a trademarked movie look). Hubcaps pop off when knocked. Bodies and physics are unchanged from the emoji version.
+
+**Brick Bash** (`brick-bash/`)
+- **Built:** 2026-11-27 on Linux-beast, for the 4-year-old ("low cost of failure, maybe infinite lives").
+- **Nothing to lose:** no lives counter. `settings.floor` is `bubble` (a bubble floor bounces the ball back, default in Little) or `newball` (a missed ball floats off; the last one brings a new ball onto the paddle after 0.7s, default in Big kid). A ball waiting on the paddle launches on a tap or by itself after 3s, so play never stalls.
+- **Settings per mode** in `brickBash.kids.v1` as `{ little, big }` (`DEFAULTS`): `speed` (`SPEEDS`: share of the field height per second; slow 0.42, medium 0.6, fast 0.85), `paddle` (`PADDLES`: big 0.28 or huge 0.4 of the field width), `floor`, `powers`, `sound`. Little: slow, huge, bubble, no powers. Big: medium, big, newball, powers. `applyWho()` rebuilds the current picture.
+- **Steering:** the newest finger anywhere sets `targetX`, and the paddle eases toward it; when the finger lifts, the paddle stays. A mouse steers by hovering. Where the ball lands on the paddle sets its angle (up to about 60 degrees). `tidy()` keeps every ball at the set speed and no flatter than about 66 degrees from vertical.
+- **Assist:** after 8s without a brick hit (4s with 3 or fewer left), the next paddle or bubble-floor bounce aims at a random live brick (`assist()`). Bubble-floor bounces also add a random tilt so a ball can't loop up and down an empty column.
+- **Pictures:** `PICTURES` are 10x6 strings, letters are `COLORS` keys, `.` is empty. The rainbow always comes first, then every picture once in shuffled order (`nextPicture()`).
+- **Surprise bricks** (`settings.powers`, pictures with more than 8 bricks): two ⭐ (two more balls spin off, at most 6 in play) and one 🌈 (`growT` 12s: the paddle grows 1.5x and turns into sliding rainbow stripes).
+- **Sound:** each brick in a rally (`combo`, reset by a paddle or floor bounce) climbs the major pentatonic from G4.
+- **Drawing:** the field and bricks are one layer canvas (`lc`), redrawn only when `dirty` (a brick broke, a sprite loaded, a resize). Bricks use `art/brick-<color>.png` (Kenney CC0; orange and pink are hue-shifted red; purple was brightened), stretched to the cell. The paddle is a 3-slice of `art/paddle.png` so its caps keep their shape. Until sprites load, flat fallbacks draw instead. The ball is drawn live (yellow smiley that looks where it's going).
+- **Physics:** hand-rolled, sub-stepped to half the ball radius per step; a ball checks only the grid cells it overlaps and breaks one brick per step.
+- **Debug:** `?debug` gives `window.__brickBash()` (`who, level, picture, stars, left, serving, clearing, settings, paddle, field, balls`); `&auto` makes the paddle follow the lowest falling ball; `&few` leaves 3 bricks per picture.

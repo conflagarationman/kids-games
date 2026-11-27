@@ -1,0 +1,3 @@
+Bricks, paddle and star sprites: "Puzzle Game Art" by Kenney Vleugels (www.kenney.nl), CC0 / public domain.
+https://opengameart.org/content/puzzle-game-art
+brick-o.png and brick-k.png are hue-shifted copies of the red and purple bricks.
