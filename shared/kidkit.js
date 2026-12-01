@@ -10,6 +10,7 @@
 //     down(p), move(p), up(p),                     // p = { id, x, y, x0, y0, t0, moved, cancelled }; every finger counts
 //     onSetting(key), onWho(who), onDone(),        // after a panel change, a mode switch, or "Let's play!"
 //     fonts(),                                     // the "Kids Rounded" font arrived: rebuild anything with cached text
+//     pics: ['speaker'],                           // pictures to load up front (the hint finger and star always are)
 //   });
 //
 // kit gives back: W, H, dpr, unit(), inset() {t,b,l,r}, settings (current mode's object), who, all, save(), panelOpen(),
@@ -160,6 +161,7 @@
       return name;
     };
     kit.animal = kit.pic;
+    ['point', 'star', ...(o.pics || [])].forEach(kit.pic); // the hint finger and star, plus any the game lists, load up front
     const artReady = name => { const im = artImg[name]; return im && im.complete && im.naturalWidth > 0; };
     function sticker(glyph, size) {
       const em = Math.ceil(size * kit.dpr / 8) * 8;
