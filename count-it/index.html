@@ -24,7 +24,7 @@
 <script>
 (() => {
   // ---------- Things to count: one kind per round, never the same twice in a row ----------
-  const THINGS = ['🍎', '🍓', '⭐', 'duck', '🎈', '🐟', '🌸', '🍪', '🐞', '🚗', 'frog', '🧁'];
+  const THINGS = ['apple', 'strawberry', 'star', 'duck', 'balloon', 'fish', 'blossom', 'cookie', 'ladybug', 'car', 'frog', 'cupcake']; // shared/art and animal faces
   const WORDS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 
   // ---------- Kit: canvas, input, audio, settings and the grown-up panel ----------
@@ -42,7 +42,7 @@
       { toggle: 'sound', text: '🔊 Sounds' },
       { button: '⏭️ Next', onClick: () => next() },
     ],
-    credit: 'Duck and frog faces: Kenney (CC0).',
+    credit: 'Pictures: Twemoji (CC BY 4.0); duck and frog faces: Kenney (CC0).',
     resize: layout,
     update, draw,
     down: onDown,
@@ -279,7 +279,7 @@
     g.clearRect(0, 0, kit.W, kit.H);
     if (mode === 'count') drawCount(g, now); else drawMake(g, now);
     const h = hintAt();
-    if (h) { g.globalAlpha = 0.8; kit.drawSticker(g, '👆', h.x + h.s * 0.2, h.y + h.s * 0.45 + Math.sin(now / 300) * 6, Math.max(40, h.s * 0.45)); g.globalAlpha = 1; }
+    if (h) { g.globalAlpha = 0.8; kit.drawSticker(g, 'point', h.x + h.s * 0.2, h.y + h.s * 0.45 + Math.sin(now / 300) * 6, Math.max(40, h.s * 0.45)); g.globalAlpha = 1; }
   }
 
   kit.run();

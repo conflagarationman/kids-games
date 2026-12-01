@@ -14,7 +14,7 @@
 //
 // kit gives back: W, H, dpr, unit(), inset() {t,b,l,r}, settings (current mode's object), who, all, save(), panelOpen(),
 // audio(), snd(), tone(), sweep(), noise(), midiFreq(), penta(), sfx.{pop, boop, sparkle, fanfare, wiggle}, say(text),
-// sticker glyph sprites: drawSticker(ctx, glyph, x, y, size, rot), animal faces: ANIMALS, animal(name),
+// sticker sprites: drawSticker(ctx, name, x, y, size, rot) for an animal face (ANIMALS) or shared/art picture (ART), pic(name) preloads,
 // celebration: confetti(n), burst(x, y, n, color), and helpers rnd, clamp, shuffle, pick, ROUND, EMOJI, BRIGHT, INK, DEBUG.
 (() => {
   if (window.KidKit) return;
@@ -33,10 +33,16 @@
   const ANIMALS = { bear: '🐻', bee: '🐝', cat: '🐱', chicken: '🐔', cow: '🐮', crocodile: '🐊', dinosaur: '🦖', dog: '🐶', duck: '🦆',
     elephant: '🐘', frog: '🐸', giraffe: '🦒', hippo: '🦛', horse: '🐴', lion: '🦁', monkey: '🐵', owl: '🦉', panda: '🐼', penguin: '🐧',
     pig: '🐷', rabbit: '🐰', sheep: '🐑', snake: '🐍', whale: '🐳', zebra: '🦓' };
+  // Everything else a kid sees is Twemoji art in shared/art/ (CC BY 4.0, see CREDITS.txt), drawn by name. Never draw a system emoji
+  // to a kid: it looks different on every device. The emoji here only stands in until the picture loads.
+  const ART = { point: '👆', star: '⭐', 'glowing-star': '🌟', heart: '❤️', speaker: '🔊', apple: '🍎', strawberry: '🍓', balloon: '🎈',
+    fish: '🐟', blossom: '🌸', cookie: '🍪', ladybug: '🐞', car: '🚗', cupcake: '🧁', banana: '🍌', cherries: '🍒', rocket: '🚀',
+    sun: '☀️', moon: '🌙', rainbow: '🌈', butterfly: '🦋', mushroom: '🍄', sunflower: '🌻', tulip: '🌷', 'tropical-fish': '🐠',
+    turtle: '🐢', octopus: '🐙', crab: '🦀', 'ice-cream': '🍦', donut: '🍩', watermelon: '🍉', snowman: '⛄', gift: '🎁' };
 
   function start(o) {
     const DEBUG = /[?&]debug/.test(location.search);
-    const kit = { TAU, ROUND, EMOJI, BRIGHT, INK, DEBUG, ANIMALS, rnd, clamp, pick, shuffle, W: 0, H: 0, dpr: 1 };
+    const kit = { TAU, ROUND, EMOJI, BRIGHT, INK, DEBUG, ANIMALS, ART, rnd, clamp, pick, shuffle, W: 0, H: 0, dpr: 1 };
 
     // ---------- Settings (only settings are saved), one set per "Who's playing?" mode ----------
     const D = o.defaults || { little: {}, big: {} };
@@ -144,23 +150,25 @@
     // The master is made at the biggest size the glyph has been asked for and only ever scaled down; a bigger request
     // replaces it. Never cache per size (per-size caches once reached 120MB, and iPad Safari kills pages over its canvas limit).
     const artImg = {}, stickers = new Map();
-    kit.animal = name => { // start loading a face; returns the glyph key to draw (the name itself)
-      if (!artImg[name] && ANIMALS[name]) {
+    const PIC = { ...ART, ...ANIMALS }, dirOf = name => (ANIMALS[name] ? 'animals' : 'art');
+    kit.pic = name => { // start loading a picture (an animal face or a shared/art name); returns the key to draw (the name itself)
+      if (!artImg[name] && PIC[name]) {
         const im = new Image();
         im.onload = () => { const sp = stickers.get(name); if (sp && sp.fallback) { sp.c.width = 0; stickers.delete(name); } };
-        im.src = `../shared/animals/${name}.png`; artImg[name] = im;
+        im.src = `../shared/${dirOf(name)}/${name}.png`; artImg[name] = im;
       }
       return name;
     };
+    kit.animal = kit.pic;
     const artReady = name => { const im = artImg[name]; return im && im.complete && im.naturalWidth > 0; };
     function sticker(glyph, size) {
       const em = Math.ceil(size * kit.dpr / 8) * 8;
       let sp = stickers.get(glyph);
       if (sp && sp.em >= em) return sp;
       if (sp) sp.c.width = 0;
-      if (ANIMALS[glyph]) kit.animal(glyph);
-      const isArt = !!ANIMALS[glyph], im = isArt && artReady(glyph) ? artImg[glyph] : null;
-      const text = isArt ? (im ? null : ANIMALS[glyph]) : glyph;
+      if (PIC[glyph]) kit.pic(glyph);
+      const isArt = !!PIC[glyph], im = isArt && artReady(glyph) ? artImg[glyph] : null;
+      const text = isArt ? (im ? null : PIC[glyph]) : glyph;
       const ol = Math.max(2, em * 0.06), pad = Math.ceil(ol + em * 0.08), side = Math.ceil(em * 1.2) + pad * 2, mid = side / 2;
       const mk = () => { const c = document.createElement('canvas'); c.width = c.height = side; return c; };
       const glyphAt = g => {
