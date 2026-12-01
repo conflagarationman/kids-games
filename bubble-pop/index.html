@@ -57,6 +57,8 @@
   #bookClose { position: absolute; top: 8px; right: 8px; width: 58px; height: 58px; border-radius: 50%; border: 3px solid #fff; background: #ff6fb1; color: #fff; font-size: 26px; font-weight: 900; line-height: 1; padding: 0; touch-action: manipulation; z-index: 1; }
   .tabs { display: flex; gap: 6px; padding: 8px 10px; }
   .tabs button { flex: 1; min-height: 62px; border-radius: 18px; border: 3px solid transparent; background: rgba(255,255,255,.6); color: #2b2d5c; font-size: 26px; line-height: 1.1; padding: 4px 0; touch-action: manipulation; }
+  #bookBtn img { width: 62%; height: 62%; object-fit: contain; display: block; margin: auto; pointer-events: none; }
+  .tabs button img.tabpic { width: 30px; height: 30px; object-fit: contain; display: block; margin: 0 auto 2px; pointer-events: none; }
   .tabs button small { display: block; font: 800 12px "Trebuchet MS", sans-serif; opacity: .65; }
   .tabs button.on { border-color: #38c6f4; background: #fff; }
   .bgrid { flex: 1; overflow-y: auto; padding: 8px 12px 28px; display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 10px; align-content: start; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
@@ -75,7 +77,7 @@
 <div id="skies"><div class="sky" id="skyA"></div><div class="sky" id="skyB"></div></div><div class="sky" id="tint"></div>
 <canvas id="c"></canvas>
 
-<button id="bookBtn" aria-label="Sticker book">📖</button>
+<button id="bookBtn" aria-label="Sticker book"><img src="../shared/art/book.png" alt=""></button>
 <div id="book"><div class="sheet">
   <button id="bookClose" aria-label="Close the sticker book">✖</button>
   <div class="bhead">My stickers</div>
@@ -161,6 +163,7 @@
       <button id="rBook">Reset sticker book</button>
     </div>
     <div data-kg-panel></div>
+    <p class="credit-line" style="margin:12px 0 0;font-size:11px;opacity:.55">Animal faces: Kenney (CC0) and Twemoji (CC BY 4.0). Finger, crown, power, magnifier and sticker book pictures: Twemoji (CC BY 4.0).</p>
     <a class="home" id="home" href="../">🏠 All games</a>
     <button class="done" id="done">Let's play!</button>
   </div>
@@ -451,7 +454,7 @@
   const lv = { level: 1, phase: 'play', pops: 0, stars: 0, t: 0, pipT: 9, look: null, themed: false, starFx: false };
   let boss = null, card = null;
   const lastHit = new Map(), inBoss = new Map(); // by pointerId
-  const STAR = { kind: 'shape', shape: 'Star', color: '#ffc21a' }, HAND = { kind: 'emoji', glyph: '👆' };
+  const STAR = { kind: 'shape', shape: 'Star', color: '#ffc21a' }, HAND = { kind: 'emoji', glyph: '👆', art: 'point' };
   // level length: Short, Standard (the default) and Long; Find it levels count correct finds, so they are a bit shorter
   const LEVEL_POPS = { 15: 5, 23: 8, 30: 10 };
   const popsNeeded = () => QUICK ? 3 : settings.find ? LEVEL_POPS[settings.levelLen] || 8 : [15, 23, 30].includes(settings.levelLen) ? settings.levelLen : 23;
@@ -690,7 +693,7 @@
   try { const o = JSON.parse(localStorage.getItem(BEST_KEY)); if (o && o.best > 0) best = Math.floor(o.best); } catch (e) {}
   const saveBest = () => { try { localStorage.setItem(BEST_KEY, JSON.stringify({ best })); } catch (e) {} };
   const STORM_T = 20, STORM_CARD = 2.4, STORM_END = 6, GOLD = '#ffcf33';
-  const CROWN = { kind: 'emoji', glyph: '👑' };
+  const CROWN = { kind: 'emoji', glyph: '👑', art: 'crown' };
   let storm = null, stormCloud = null, stormCloudBack = null, rainbowBody = null;
   const stormOn = () => who === 'big' && settings.levels && settings.storm;
   const DEBUG_STORM = /[?&]debug/.test(location.search) && /[?&]storm\b/.test(location.search);
@@ -948,11 +951,11 @@
   try { const a = JSON.parse(localStorage.getItem(STICK_KEY)); if (Array.isArray(a)) for (const id of a) if (typeof id === 'string') stickers.add(id); } catch (e) {}
   const saveStickers = () => { try { localStorage.setItem(STICK_KEY, JSON.stringify([...stickers])); } catch (e) {} };
   const CATALOG = [
-    { icon: '🐶', label: 'Animals', items: ANIMALS.map(([e, n, , art]) => ({ id: 'a' + n, name: n, item: { kind: 'emoji', glyph: e, art } })) },
-    { icon: '🎨', label: 'Colors', items: COLORS.map(([n, c]) => ({ id: 'c' + n, name: n, item: { kind: 'color', color: c } })) },
-    { icon: '🔤', label: 'Letters', items: LETTERS.map((l, i) => ({ id: 'l' + l, name: l, item: { kind: 'text', glyph: l, color: BRIGHT[i % 7] } })) },
-    { icon: '🔢', label: 'Numbers', items: Array.from({ length: 10 }, (_, i) => ({ id: 'n' + (i + 1), name: String(i + 1), item: { kind: 'text', glyph: String(i + 1), color: BRIGHT[i % 7] } })) },
-    { icon: '⭐', label: 'Shapes', items: SHAPES.map((sh, i) => ({ id: 's' + sh, name: sh, item: { kind: 'shape', shape: sh, color: BRIGHT[i % 7] } })) },
+    { icon: '🐶', pic: '../shared/animals/dog.png', label: 'Animals', items: ANIMALS.map(([e, n, , art]) => ({ id: 'a' + n, name: n, item: { kind: 'emoji', glyph: e, art } })) },
+    { icon: '🎨', pic: '../shared/art/palette.png', label: 'Colors', items: COLORS.map(([n, c]) => ({ id: 'c' + n, name: n, item: { kind: 'color', color: c } })) },
+    { icon: '🔤', pic: '../shared/art/abc.png', label: 'Letters', items: LETTERS.map((l, i) => ({ id: 'l' + l, name: l, item: { kind: 'text', glyph: l, color: BRIGHT[i % 7] } })) },
+    { icon: '🔢', pic: '../shared/art/numbers.png', label: 'Numbers', items: Array.from({ length: 10 }, (_, i) => ({ id: 'n' + (i + 1), name: String(i + 1), item: { kind: 'text', glyph: String(i + 1), color: BRIGHT[i % 7] } })) },
+    { icon: '⭐', pic: '../shared/art/star.png', label: 'Shapes', items: SHAPES.map((sh, i) => ({ id: 's' + sh, name: sh, item: { kind: 'shape', shape: sh, color: BRIGHT[i % 7] } })) },
   ];
   const KNOWN = new Set(CATALOG.flatMap(c => c.items.map(e => e.id)));
   const bookBtn = document.getElementById('bookBtn'), bookEl = document.getElementById('book'), bookGrid = document.getElementById('bookGrid'), bookTabs = document.getElementById('bookTabs');
@@ -1019,7 +1022,7 @@
     bookTabs.textContent = '';
     CATALOG.forEach((c, i) => {
       const b = document.createElement('button'), n = c.items.filter(e => stickers.has(e.id)).length;
-      b.innerHTML = `${c.icon}<small>${n}/${c.items.length}</small>`; b.setAttribute('aria-label', c.label);
+      b.innerHTML = `<img class="tabpic" src="${c.pic}" alt=""><small>${n}/${c.items.length}</small>`; b.setAttribute('aria-label', c.label);
       b.onclick = () => renderTab(i);
       bookTabs.appendChild(b);
     });
@@ -1049,7 +1052,7 @@
   const powersOn = () => who === 'big' && settings.levels && settings.powers;
 
   const POWERS = [
-    { id: 'magnet', icon: '🧲', name: 'Magnet',
+    { id: 'magnet', icon: '🧲', art: 'magnet', name: 'Magnet',
       // a held finger pulls the bubbles around it in
       start() {}, end() {},
       update(dt) {
@@ -1072,11 +1075,11 @@
         }
         ctx.globalAlpha = 1;
       } },
-    { id: 'slowmo', icon: '🐢', name: 'Slow-mo',
+    { id: 'slowmo', icon: '🐢', art: 'turtle', name: 'Slow-mo',
       // everything drifts at half speed under a gentle blue tint
       start() { slow = 0.5; tintEl.style.opacity = '1'; }, end() { slow = 1; tintEl.style.opacity = '0'; },
       update() {}, draw() {} },
-    { id: 'bigpop', icon: '💥', name: 'Big pop',
+    { id: 'bigpop', icon: '💥', art: 'boom', name: 'Big pop',
       // every pop also pops its neighbours, with a shockwave
       start() {}, end() {}, update() {}, draw() {},
       onPop(b) {
@@ -1084,7 +1087,7 @@
         const near = bubbles.filter(o => !o.leave && Math.hypot(o.x - b.x, o.y - b.y) <= b.r * 1.5 + o.r);
         for (const o of near) { const i = bubbles.indexOf(o); if (i >= 0 && isPlaying()) popBubble(i, true, true); }
       } },
-    { id: 'buddy', icon: '🫧', name: 'Bubble buddy',
+    { id: 'buddy', icon: '🫧', art: 'bubbles', name: 'Bubble buddy',
       // an original little helper bubble with eyes zips around popping bubbles on its own
       start() { buddy = { x: W * 0.5, y: H * 0.78, target: null, cool: 0.5, t: 0, trail: [] }; },
       end() { buddy = null; },
@@ -1143,7 +1146,7 @@
   function spawnPowerBubble() {
     const ids = POWERS.map(p => p.id).filter(i => i !== lastPower), id = POWER_FORCE && POWERS.some(p => p.id === POWER_FORCE) ? POWER_FORCE : pick(ids), def = POWERS.find(p => p.id === id);
     const r = baseR() * 1.3;
-    spawnBubble(undefined, undefined, { giant: false, r, power: id, item: { kind: 'emoji', glyph: def.icon, say: def.name + '!', id: 'p' + id } });
+    spawnBubble(undefined, undefined, { giant: false, r, power: id, item: { kind: 'emoji', glyph: def.icon, art: def.art, say: def.name + '!', id: 'p' + id } });
   }
   function updatePower(dt, ldt) {
     if (power) { power.t += ldt; power.def.update(dt); if (power && power.t >= POWER_T) endPower(); } // a power's own pop can fill the level, and the boss ends it
@@ -1160,7 +1163,7 @@
     const ix = x + h / 2, rem = clamp01(1 - t / POWER_T);
     ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(43,45,92,.12)'; ctx.beginPath(); ctx.arc(ix, y, h / 2 - 5, 0, 7); ctx.stroke();
     ctx.strokeStyle = '#ff6fb1'; ctx.beginPath(); ctx.arc(ix, y, h / 2 - 5, -Math.PI / 2, -Math.PI / 2 + rem * Math.PI * 2); ctx.stroke(); // the ring drains
-    drawItem({ kind: 'emoji', glyph: power.def.icon }, ix, y, 30, 1);
+    drawItem({ kind: 'emoji', glyph: power.def.icon, art: power.def.art }, ix, y, 30, 1);
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#2b2d5c'; ctx.fillText(power.def.name, x + h + 2, y + 1);
     ctx.restore();
   }
@@ -1546,6 +1549,13 @@
     im.onload = () => { itemSprites.delete('emoji|' + e); if (typeof queueWarm === 'function') queueWarm(); };
     im.src = `../shared/animals/${art}.png`; ART[art] = im;
   }
+  // the hint finger, crown, power icons and Find it magnifier are Twemoji pictures (CC BY 4.0, ../shared/art/), not system emoji
+  const PICS = { point: '👆', crown: '👑', magnet: '🧲', turtle: '🐢', boom: '💥', bubbles: '🫧', magnifier: '🔎' };
+  for (const name in PICS) {
+    const im = new Image();
+    im.onload = () => { itemSprites.delete('emoji|' + PICS[name]); if (typeof queueWarm === 'function') queueWarm(); };
+    im.src = `../shared/art/${name}.png`; ART[name] = im;
+  }
   const urgent = new Map(), warm = [], queued = new Set();
   let job = null; // the item master being built, a few stamps per frame
   function want(task, now) {
@@ -1589,7 +1599,7 @@
     const m = settings.mode, all = m === 'mix', out = [];
     if (settings.levels || DEBUG_STORM) out.push(HAND, STAR); // the boss hint and the break card's stars
     if (stormOn() || DEBUG_STORM) out.push(CROWN);
-    if (powersOn() || POWER_DEBUG) for (const pw of POWERS) out.push({ kind: 'emoji', glyph: pw.icon });
+    if (powersOn() || POWER_DEBUG) for (const pw of POWERS) out.push({ kind: 'emoji', glyph: pw.icon, art: pw.art });
     if (all || m === 'animals') for (const a of ANIMALS) out.push({ kind: 'emoji', glyph: a[0], art: a[3] });
     if (all || m === 'letters') for (const l of LETTERS) out.push({ kind: 'text', glyph: l });
     if (all || m === 'numbers') for (let n = 1; n <= 10; n++) out.push({ kind: 'text', glyph: String(n) });
@@ -1852,8 +1862,9 @@
     ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.shadowColor = 'rgba(43,45,92,.25)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
     ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-w / 2, -h / 2, w, h, h / 2) : ctx.rect(-w / 2, -h / 2, w, h); ctx.fill();
     ctx.shadowColor = 'transparent';
-    ctx.fillStyle = '#000'; ctx.font = `${s * 0.6}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🔎', -w / 2 + s * 0.6, s * 0.04);
+    if (artReady('magnifier')) { const im = ART.magnifier, k = s * 0.62 / Math.max(im.naturalWidth, im.naturalHeight); ctx.drawImage(im, -w / 2 + s * 0.6 - im.naturalWidth * k / 2, -im.naturalHeight * k / 2, im.naturalWidth * k, im.naturalHeight * k); }
+    else { ctx.fillStyle = '#000'; ctx.font = `${s * 0.6}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🔎', -w / 2 + s * 0.6, s * 0.04); }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     if (target.kind === 'color') {
       ctx.beginPath(); ctx.arc(s * 0.35, 0, s * 0.42, 0, Math.PI * 2); ctx.fillStyle = target.color; ctx.fill();
       ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(43,45,92,.3)'; ctx.stroke();

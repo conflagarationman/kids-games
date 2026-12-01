@@ -1,0 +1,4 @@
+Everything in this folder is Twemoji (https://github.com/jdecked/twemoji), graphics licensed CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Copyright Twitter, Inc and other contributors.
+Rendered from the SVGs at 320px, trimmed to the drawing and reduced to 128 colors; otherwise unchanged.
+Picked to match the Kenney animal faces in ../animals/ (flat, no outlines). Files are named for what they show.

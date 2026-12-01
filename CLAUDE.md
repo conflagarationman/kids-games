@@ -14,6 +14,7 @@ sw.js  manifest.webmanifest  icon-180.png  icon-192.png  icon-512.png
                         the home page's offline cache and home-screen install ("Kids Games")
 shared/                 used by every page: KidsRounded.woff2 (+ OFL license), grownup.js, grownup.css;
                         kidkit.js + kidkit.css: the starter kit, used by NEW games only (see below);
+                        art/: Twemoji pictures (CC BY 4.0, CREDITS.txt) for everything a kid sees that isn't an animal face;
                         animals/: animal faces used by Bubble Pop and Magic Paint (Kenney CC0; cat, lion, sheep, bee, dinosaur are Twemoji CC BY 4.0; credits in CREDITS.txt)
 README.md               game list (keep in sync when adding or changing a game)
 ROADMAP.md              backlog, ideas, history, open questions
@@ -24,7 +25,7 @@ ROADMAP.md              backlog, ideas, history, open questions
 <game>/cover.svg        800x500 cover for the home-page tile
 ```
 
-Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/` (web-hero also vendors `matter.min.js`, Matter.js 0.19.0, MIT; brick-bash has sprites in `art/`, Kenney CC0).
+Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/`, `memory-match/`, `count-it/` (the two games on the starter kit; web-hero also vendors `matter.min.js`, Matter.js 0.19.0, MIT; brick-bash has sprites in `art/`, Kenney CC0).
 
 ## Design rules (from research on toddler touch design; see ROADMAP.md for sources)
 
@@ -59,16 +60,19 @@ Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/`
   | Little Band last recording | `littleBand.take.v1` (the take's event list, progress: another deliberate exception to "only settings are saved") |
   | Web Hero | `webHero.kids.v1` |
   | Brick Bash | `brickBash.kids.v1` (`{ little, big }`) |
+  | Memory Match | `memoryMatch.kids.v1` (`{ little, big }`, through the kit) |
+  | Count It | `countIt.kids.v1` (`{ little, big }`, through the kit) |
   | Magic Paint paintings | IndexedDB `magicPaint.paintings.v1`, store `pages` (PNG blobs per page, progress: the third exception to "only settings are saved") |
 
   Bump the key's version only if old saved values would break the game. New settings just get a default in the `settings` object.
+- **No system emoji for kids (asset pass, 2026-11-30):** anything a kid sees is a bundled picture: an animal face from `shared/animals/` (Kenney CC0, a few Twemoji) or a Twemoji picture from `shared/art/` (CC BY 4.0, named for what it shows). The emoji stays only as the stand-in until the picture loads, and in grown-up panel labels. Each game credits its pictures in its panel and lists the files it uses in its `sw.js`. A new picture: render the Twemoji SVG at 320px, trim, reduce to 128 colors (like the others), and add it to `shared/art/`. Kit games just pass the name to `kit.drawSticker()`.
 - **Color emoji on canvas:** set `ctx.fillStyle = '#000'` right before any emoji `fillText`. Chrome applies the fill's transparency to color emoji, and this once made icons look washed out.
 - **Sticker emoji:** emoji are pre-rendered once as stickers: a white outline about 6% of the size (the glyph silhouette stamped in white at 16 offsets) and a soft shadow `rgba(43,45,92,.25)`, baked into a sprite. Keep **one master sprite per glyph** at the largest size it's drawn, and scale it down; never cache per size, because per-size caches reached 120MB and iPad Safari kills pages over its canvas memory limit.
 - **Sound limiter:** every game puts a `DynamicsCompressorNode` (threshold -12 dB, knee 6, ratio 12, attack 0.003, release 0.25) between its master gain and `actx.destination`, so piles of sounds don't distort on tablet speakers.
 - **Offline (`sw.js`):** stale-while-revalidate over a fixed `FILES` list.
   - **Prefix cleanup:** all games share one origin, so `activate` may delete only caches starting with that game's prefix (`k.startsWith('<game>-')`). Never delete other games' caches.
-  - **Bump `CACHE` on every change.** Current versions: `bubble-pop-v16`, `magic-paint-v15`, `little-band-v12`, `web-hero-v9`, `brick-bash-v1`. Bumping gets installed copies to update.
-  - **Home page:** the root `sw.js` (cache `home-v4`, prefix `home-`) caches the home page, its covers and tile icons, `shared/` and the unlisted `verses/` page. The home page also registers every game's own worker (`register('<game>/sw.js', { scope: '<game>/' })`), so one visit to the home page online makes every game work offline. Each game's narrower scope wins inside its folder. Bump `home-v*` whenever anything the root `FILES` lists changes.
+  - **Bump `CACHE` on every change.** Current versions: `bubble-pop-v17`, `magic-paint-v16`, `little-band-v13`, `web-hero-v10`, `brick-bash-v2`, `memory-match-v2`, `count-it-v2`. Bumping gets installed copies to update.
+  - **Home page:** the root `sw.js` (cache `home-v6`, prefix `home-`) caches the home page, its covers and tile icons, `shared/` and the unlisted `verses/` page. The home page also registers every game's own worker (`register('<game>/sw.js', { scope: '<game>/' })`), so one visit to the home page online makes every game work offline. Each game's narrower scope wins inside its folder. Bump `home-v*` whenever anything the root `FILES` lists changes.
   - **New files:** add any file the game needs to `FILES`. Every game also lists `../shared/KidsRounded.woff2`, `../shared/grownup.js` and `../shared/grownup.css` (same origin, so the paths work).
 - **Look:** soft pastel gradients and white-outlined shapes. Fonts are "Trebuchet MS" for UI and "Kids Rounded" (bundled Nunito ExtraBold, then "Arial Rounded MT Bold") for big glyphs; ink is `#2b2d5c`; the bright palette is `#ff3b3b #ff9a1f #f5c800 #22b84a #2f7bff #a04dff #ff4fb0`.
 
@@ -200,3 +204,23 @@ Decided 2026-11-30: games built from now on start from the kit; the five origina
 - **Drawing:** the field and bricks are one layer canvas (`lc`), redrawn only when `dirty` (a brick broke, a sprite loaded, a resize). Bricks use `art/brick-<color>.png` (Kenney CC0; orange and pink are hue-shifted red; purple was brightened), stretched to the cell. The paddle is a 3-slice of `art/paddle.png` so its caps keep their shape. Until sprites load, flat fallbacks draw instead. The ball is drawn live (yellow smiley that looks where it's going).
 - **Physics:** hand-rolled, sub-stepped to half the ball radius per step; a ball checks only the grid cells it overlaps and breaks one brick per step.
 - **Debug:** `?debug` gives `window.__brickBash()` (`who, level, picture, stars, left, serving, clearing, settings, paddle, field, balls`); `&auto` makes the paddle follow the lowest falling ball; `&few` leaves 3 bricks per picture.
+
+**Memory Match** (`memory-match/`)
+- **Built:** 2026-11-30 on Linux-beast, the first game on the starter kit (`shared/kidkit.js`), from GCompris's memory and memory-sound ideas (ideas only, no GCompris code or art).
+- **Settings per mode** in `memoryMatch.kids.v1`: `cards` (4, 6, 8, 12), `pairs` (`see` pictures or `hear` sounds), `flipBack` (`FLIPBACK`: slow 2.0s, medium 1.2s, fast 0.75s), `peek`, `voice`, `sound`. Little: 4, see, slow, peek on. Big kid: 8, see, medium, peek off. Changing cards, pairs or peek, or switching mode, deals a new board.
+- **Turning cards:** a card turns on `pointerdown`, so a drag that breaks or slides off still counts as the tap. A third tap while two different cards are still up turns those two back at once (a kid never waits). Matched cards stay up with a gold edge and two circling sparkles; tapping one says its animal again.
+- **Rounds:** `deal()` picks new animals where the pool allows (`lastKinds`). Phases `peek` (all face up for 1.6s plus 0.12s a card; any tap ends it early) or `deal` (cards pop in) -> `play` -> `win` (fanfare, confetti, "Yay!", 3.4s) -> a new deal. Big kid's ⭐ count only goes up and lasts the visit; Little has no score.
+- **Match by sounds** (`pairs: 'hear'`): only animals with a real call (`LOUD`); every face shows 🔊 with ripples and `kit.say()` speaks the call (`SAYS`); the faces show once matched. No peek in this mode.
+- **Hints:** after 7s idle (4s in Little) a ghost 👆 points at a face-down card. In Little with one card up, it points at that card's partner, which also glows.
+- **Layout:** `layout()` tries every column count and keeps the biggest 0.8-ratio card that fits between the ⚙️ row (`inset.t + 66`) and a clear bottom strip (`max(24px, 6%)`), capped at `0.42 * unit()` so 4 cards on an iPad stay card-sized. A short last row is centered.
+- **Debug:** `?debug` gives `window.__memoryMatch()` (`who, phase, stars, round, settings, up, cw, ch, stickerBytes, cards [{ i, kind, x, y, face, matched }]`).
+
+**Count It** (`count-it/`)
+- **Built:** 2026-11-30 on Linux-beast on the starter kit, from GCompris's enumerate, learn_quantities and smallnumbers ideas (ideas only).
+- **Settings per mode** in `countIt.kids.v1`: `mode` (`count` or `make`), `max` (3, 5, 10), `voice`, `sound`. Little: count, 5. Big kid: make, 10. Changing mode or max, or switching who, starts a new round (`next()`), which never repeats the last number or thing (`THINGS`: emoji plus the Kenney duck and frog).
+- **Count along:** `target` things (2 to max) scattered on a jittered grid with spare cells, so they never overlap. A tap gives the next number (`it.n`), which jumps up big and settles as a badge; a counted thing just wiggles. All counted: a hop wave in counting order, the total big in the middle, fanfare, the number said.
+- **Make the number:** a card with the number (1 to max), a ✓, a tray of `max` slots (rows of 5) and a pile of `max` things. A pile tap fills the next slot; a tray tap sends it back and the tray closes up (`toPile`), so the running numbers under the slots always read 1, 2, 3. The pile closes its gaps too (`homes()`). ✓ with the right count is the party; otherwise the card and ✓ wiggle and for 2.2s (`nag`) the slots still needed glow green or the extra things shake. Nothing is lost. Wide screens put the card and ✓ in a left column.
+- **Taps:** everything acts on `pointerdown` (a broken drag still counts).
+- **Hints:** a ghost 👆 after 4s (Little) or 6s idle: an uncounted thing, or the next useful tap (a pile thing, the extra in the tray, or ✓ when the count is right).
+- **Debug:** `?debug` gives `window.__countIt()` (`who, mode, phase, target, count, thing, settings, size, slot, items, pile, check, card, tray`).
+

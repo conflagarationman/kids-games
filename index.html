@@ -111,6 +111,20 @@
       <div><b>Brick Bash!</b><span>Bounce a happy ball to break rainbow bricks</span></div>
     </div>
   </a>
+  <a class="game" href="memory-match/" style="--accent: #22b8a6; --tint: #fff3d6">
+    <div class="cover"><img src="memory-match/cover.svg" alt="Four cards, two turned over showing the same smiling pig"><span class="play">Play</span></div>
+    <div class="info">
+      <img src="memory-match/icon-192.png" alt="">
+      <div><b>Memory Match</b><span>Turn over cards to find the animal pairs</span></div>
+    </div>
+  </a>
+  <a class="game" href="count-it/" style="--accent: #ff9a1f; --tint: #dff5d0">
+    <div class="cover"><img src="count-it/cover.svg" alt="Four red apples, each with a big number over it: 1, 2, 3, 4"><span class="play">Play</span></div>
+    <div class="info">
+      <img src="count-it/icon-192.png" alt="">
+      <div><b>Count It!</b><span>Tap and count apples, ducks, stars and more</span></div>
+    </div>
+  </a>
 </main>
 <script src="shared/grownup.js"></script>
 <script>
@@ -130,7 +144,7 @@
   // makes all of them work offline, even games nobody has opened yet. Only works over HTTPS or localhost.
   if ('serviceWorker' in navigator && window.isSecureContext) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
-    addEventListener('load', () => ['bubble-pop', 'magic-paint', 'little-band', 'web-hero', 'brick-bash'].forEach(g =>
+    addEventListener('load', () => ['bubble-pop', 'magic-paint', 'little-band', 'web-hero', 'brick-bash', 'memory-match', 'count-it'].forEach(g =>
       navigator.serviceWorker.register(`${g}/sw.js`, { scope: `${g}/` }).catch(() => {})));
   }
 })();
