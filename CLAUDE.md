@@ -13,6 +13,7 @@ index.html              home page: one illustrated tile per game, plus its own �
 sw.js  manifest.webmanifest  icon-180.png  icon-192.png  icon-512.png
                         the home page's offline cache and home-screen install ("Kids Games")
 shared/                 used by every page: KidsRounded.woff2 (+ OFL license), grownup.js, grownup.css;
+                        kidkit.js + kidkit.css: the starter kit, used by NEW games only (see below);
                         animals/: animal faces used by Bubble Pop and Magic Paint (Kenney CC0; cat, lion, sheep, bee, dinosaur are Twemoji CC BY 4.0; credits in CREDITS.txt)
 README.md               game list (keep in sync when adding or changing a game)
 ROADMAP.md              backlog, ideas, history, open questions
@@ -81,9 +82,19 @@ Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/`
 - **Behavior:** with the limit off nothing is added to the DOM. The ring (`pointer-events: none`) sits left of `#parentBtn`, so don't put game UI in that corner. The wind-down (the last 2 minutes, or the last 40% of a session shorter than 5 minutes, `windMs()`): ring becomes a growing moon, a dusky tint up to 25%, volume to 60%. At zero a full-screen goodnight overlay (z-index 4, under each game's `#panel` at 5) fades in over 3s; a capture-phase listener stops the game from seeing pointer or key events. Its own press-and-hold ⚙️ opens "+5 minutes, +15 minutes, New session, Turn the limit off".
 - **Debug:** `?debug` gives `window.__grownup()`; `?debug&fast` makes a minute last a second. (Web Hero's `?debug` also draws body outlines, so use the stored state to screenshot it.)
 
+## Starter kit for new games (`shared/kidkit.js`, `shared/kidkit.css`)
+
+Decided 2026-11-30: games built from now on start from the kit; the five original games keep their own inline copies and are **not** refactored onto it (no risk to what already works). The kit is the conventions above, packaged once:
+
+- **Page:** `<link>` `../shared/kidkit.css` and `../shared/grownup.css` in the head (kidkit.css declares the font, the safe-area vars, the ⚙️ button and the panel styles), plus the font `preload`. In the body: `<script src="../shared/grownup.js">`, then `<script src="../shared/kidkit.js">`, then the game's IIFE. The kit makes the canvas, the ⚙️ button and `#panel` itself (keep that id: grownup.js lets taps inside `#panel` through at goodnight).
+- **One call:** `const kit = KidKit.start({ key, defaults: { little, big }, help, credit, controls, resize, update(dt), draw(ctx, now), down(p), move(p), up(p), onSetting(key), onWho(who), onDone(), fonts() })`, then `kit.run()` once the game's own state exists. The header of `kidkit.js` lists everything `kit` gives back.
+- **What it does for you:** canvas at `devicePixelRatio` capped at 2 (`kit.W`, `kit.H`, `kit.unit()`, `kit.inset()` from the `--sa*` vars, re-read on resize); rAF loop with `dt` clamped to 0.05, paused while the panel is open or at goodnight; pointer events by `pointerId` with `touch-action: none`, no context menu, no gesture zoom (`p.moved`, `p.cancelled`, `kit.isTap(p)`); Web Audio created on the first pointerdown with the shared limiter, `tone/sweep/noise`, `penta()` and a few ready sounds in `kit.sfx`; `kit.say()` for short spoken rewards (respects the shared sound switch); settings per mode saved under `key` in try/catch (`kit.settings` is the current mode's object, `kit.save()`); sticker emoji and animal faces with one master sprite per glyph, only scaled down (`kit.drawSticker(ctx, glyph or animal name, x, y, size)`); confetti and bursts drawn after the game (`kit.confetti()`, `kit.burst()`); the grown-up panel with Who's playing, Sound and Play time mounted, the 🏠 All games link, and `KidsGrownup.register` wired to the master gain; and the game's `sw.js` registration.
+- **Panel controls:** `{ label, key, options: [[value, text], ...] }` makes a row of choices bound to `kit.settings[key]`; `{ toggle: key, text }` and `{ button: text, onClick }` share an Options grid. A `sound` setting (default true) is what `kit.snd()` checks.
+- **sw.js:** list `../shared/kidkit.js` and `../shared/kidkit.css` with the other shared files. A change to the kit means bumping the `CACHE` of every game that uses it (not the five original games).
+
 ## Adding a game (checklist)
 
-1. **Make the folder:** create `<game>/` with `index.html`, the manifest, `sw.js` (new prefix) and icons. Include the shared font and timer as described in the shared section above. Draw the icons with Python PIL, flat shapes on a gradient like the others, and avoid looking like any brand.
+1. **Make the folder:** create `<game>/` with `index.html`, the manifest, `sw.js` (new prefix) and icons. Start from the starter kit (above); `memory-match/` is the smallest example. Draw the icons with Python PIL, flat shapes on a gradient like the others, and avoid looking like any brand.
 2. **Draw the cover:** `<game>/cover.svg`, 800x500, in the same polished style as the existing covers. Render it in the browser and refine it.
 3. **Add the home tile:** in `index.html`, copy an `<a class="game">` tile and set `--accent`/`--tint`, the cover, icon, title and a one-line description. Add the game's folder to the home page's worker list (the Offline section of its script), add its `cover.svg` and `icon-192.png` to the root `sw.js` `FILES`, and bump `home-v*`.
 4. **Update the docs:** add the game to `README.md` and to the game notes below. Move its ROADMAP entry to History.
