@@ -35,7 +35,7 @@
 
   // ---------- Kit: canvas, input, audio, settings and the grown-up panel ----------
   const kit = KidKit.start({
-    key: 'memoryMatch.kids.v1',
+    key: 'memoryMatch.kids.v1', pics: ['speaker'],
     defaults: {
       little: { cards: 4, pairs: 'see', flipBack: 'slow', peek: true, voice: true, sound: true },
       big: { cards: 8, pairs: 'see', flipBack: 'medium', peek: false, voice: true, sound: true },
@@ -50,7 +50,7 @@
       { toggle: 'sound', text: '🔊 Sounds' },
       { button: '🔀 New cards', onClick: () => deal() },
     ],
-    credit: 'Animal faces: Kenney (CC0) and Twemoji (CC BY 4.0).',
+    credit: 'Animal faces: Kenney (CC0) and Twemoji (CC BY 4.0); card, speaker and finger pictures: Twemoji (CC BY 4.0).',
     resize: layout,
     update, draw,
     down: onDown,
@@ -194,7 +194,7 @@
       g.strokeStyle = c.matched ? '#f5c800' : 'rgba(43,45,92,.12)'; rr(g, -cw / 2, -ch / 2, cw, ch, r); g.stroke();
       if (S().pairs === 'hear' && !c.matched) {
         // match by ear: every face shows the same speaker, with ripples while it is up
-        kit.drawSticker(g, '🔊', 0, 0, cw * 0.42);
+        kit.drawSticker(g, 'speaker', 0, 0, cw * 0.42);
         g.strokeStyle = backColor; g.lineWidth = Math.max(2, cw * 0.02);
         for (let i = 0; i < 2; i++) { const t = ((now / 900) + i / 2) % 1; g.globalAlpha = 1 - t; g.beginPath(); g.arc(0, 0, cw * (0.3 + t * 0.2), 0, TAU); g.stroke(); }
         g.globalAlpha = 1;
@@ -203,7 +203,7 @@
       g.fillStyle = backColor; rr(g, -cw / 2, -ch / 2, cw, ch, r); g.fill();
       g.strokeStyle = '#fff'; g.lineWidth = Math.max(3, cw * 0.04); rr(g, -cw / 2, -ch / 2, cw, ch, r); g.stroke();
       g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = Math.max(2, cw * 0.02); rr(g, -cw / 2 + cw * 0.09, -ch / 2 + cw * 0.09, cw * 0.82, ch - cw * 0.18, r * 0.6); g.stroke();
-      kit.drawSticker(g, '⭐', 0, 0, cw * 0.34);
+      kit.drawSticker(g, 'star', 0, 0, cw * 0.34);
     }
     g.restore();
     // a matched pair keeps a slow sparkle so it reads as done
@@ -223,7 +223,7 @@
   }
   function drawStars(g) {
     const ins = kit.inset(), x = ins.l + 16, y = ins.t + 32, s = 26;
-    kit.drawSticker(g, '⭐', x + s / 2, y, s);
+    kit.drawSticker(g, 'star', x + s / 2, y, s);
     g.font = `900 ${s}px ${ROUND}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     g.lineWidth = 6; g.strokeStyle = '#fff'; g.strokeText(String(stars), x + s * 1.35, y + 2);
     g.fillStyle = INK; g.fillText(String(stars), x + s * 1.35, y + 2);
@@ -233,7 +233,7 @@
     for (const c of cards) drawCard(g, c, now);
     if (hintCard && phase === 'play') {
       const bob = Math.sin(now / 300) * cw * 0.05;
-      g.globalAlpha = 0.8; kit.drawSticker(g, '👆', hintCard.x + cw * 0.18, hintCard.y + ch * 0.28 + bob, Math.max(40, cw * 0.32)); g.globalAlpha = 1;
+      g.globalAlpha = 0.8; kit.drawSticker(g, 'point', hintCard.x + cw * 0.18, hintCard.y + ch * 0.28 + bob, Math.max(40, cw * 0.32)); g.globalAlpha = 1;
     }
     if (kit.who === 'big') drawStars(g);
     if (phase === 'win' && phaseT < 3.0) {

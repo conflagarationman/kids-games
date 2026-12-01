@@ -70,6 +70,7 @@
       <button id="tNext">⏭️ Next level</button>
     </div>
     <div data-kg-panel></div>
+    <p class="credit-line" style="margin:12px 0 0;font-size:11px;opacity:.55">Star and finger pictures: Twemoji (CC BY 4.0). Physics: Matter.js (MIT).</p>
     <a class="home" id="home" href="../">🏠 All games</a>
     <button class="done" id="done">Let's play!</button>
   </div>
@@ -164,6 +165,15 @@
   const cv = document.getElementById('c'), ctx = cv.getContext('2d');
   const bgc = document.createElement('canvas'), bg = bgc.getContext('2d');
   const EMOJI = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  // The star counter, knocked-vehicle stars and the hint finger are Twemoji pictures (CC BY 4.0, ../shared/art/), not system emoji;
+  // the emoji only shows until a picture loads
+  const PIC = {};
+  for (const name of ['star', 'point']) { const im = new Image(); im.src = `../shared/art/${name}.png`; PIC[name] = im; }
+  function pic(name, emoji, x, y, size) {
+    const im = PIC[name];
+    if (im && im.complete && im.naturalWidth) { const k = size / Math.max(im.naturalWidth, im.naturalHeight); ctx.drawImage(im, x - im.naturalWidth * k / 2, y - im.naturalHeight * k / 2, im.naturalWidth * k, im.naturalHeight * k); return; }
+    ctx.fillStyle = '#000'; ctx.font = `${size}px ${EMOJI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(emoji, x, y);
+  }
   let W = 0, H = 0, dpr = 1;
   let u = 40, G = 600, VMAX = 600, CAP = 100, groundY = 0, ledgeTop = 0, ledgeH = 0, heroX = 0, shoulder = { x: 0, y: 0 };
   const inset = name => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
@@ -836,8 +846,7 @@
       const sx = w.x + u * 0.5, sy = w.y + u * 0.3, lx = u * 2.8 * e, ly = u * 2.2 * e;
       const v = launchFrom(lx, -ly);
       if (e > 0.15) aimDots(trajectory(w.x, w.y, v.vx, v.vy, 25), fa * Math.min(1, e * 2));
-      ctx.globalAlpha = fa; ctx.fillStyle = '#000'; ctx.font = `${u * 1.5}px ${EMOJI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('👆', sx - lx, sy + ly + u * 0.5); ctx.globalAlpha = 1;
+      ctx.globalAlpha = fa; pic('point', '👆', sx - lx, sy + ly + u * 0.5, u * 1.5); ctx.globalAlpha = 1;
     }
 
     // star bursts
@@ -866,7 +875,7 @@
         const p = v.plugin, vw = s * 0.62 * veh(p.id).w, vh = vw * veh(p.id).r;
         ctx.save(); ctx.translate(x + vw / 2, y); ctx.globalAlpha = p.knocked ? 0.35 : 1;
         paintVehicle(p.id, vw, vh, 0); ctx.restore();
-        if (p.knocked) { ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${s * 0.6}px ${EMOJI}`; ctx.fillText('⭐', x + vw - s * 0.1, y - s * 0.3); }
+        if (p.knocked) { ctx.globalAlpha = 1; pic('star', '⭐', x + vw - s * 0.1, y - s * 0.3, s * 0.6); }
         x += vw + gap;
       }
       ctx.globalAlpha = 1;
@@ -880,7 +889,8 @@
     ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.shadowColor = 'rgba(43,45,92,.2)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
     rr(ctx, -bw / 2, -bh / 2, bw, bh, bh / 2); ctx.fill(); ctx.shadowColor = 'transparent';
     ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
-    ctx.fillStyle = '#000'; ctx.font = `${sz}px ${EMOJI}`; ctx.fillText('⭐', -bw / 2 + bh * 0.35 + sz / 2, bh * 0.03);
+    const ta = ctx.textAlign, tb = ctx.textBaseline;
+    pic('star', '⭐', -bw / 2 + bh * 0.35 + sz / 2, bh * 0.03, sz); ctx.textAlign = ta; ctx.textBaseline = tb;
     ctx.fillStyle = '#2b2d5c'; ctx.font = numFont; ctx.textAlign = 'left';
     ctx.fillText(label, -bw / 2 + bh * 0.35 + sz + bh * 0.05, bh * 0.03);
     ctx.restore();
