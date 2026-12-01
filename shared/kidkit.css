@@ -1,0 +1,28 @@
+/* Starter kit for NEW games (see kidkit.js). The five original games keep their own inline copies of these rules. */
+@font-face { font-family: "Kids Rounded"; src: url("KidsRounded.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+:root { --sat: env(safe-area-inset-top); --sab: env(safe-area-inset-bottom); --sal: env(safe-area-inset-left); --sar: env(safe-area-inset-right); }
+canvas.kk-stage { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+
+/* Parent button: small, faded, needs a long press so little fingers don't open it */
+#parentBtn { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 44px; height: 44px; border-radius: 50%; border: none; background: rgba(255,255,255,.35); font-size: 20px; z-index: 3; touch-action: none; }
+#parentBtn .ring { position: absolute; inset: -4px; border-radius: 50%; border: 4px solid #ff6fb1; clip-path: inset(0 0 100% 0); }
+#parentBtn.holding .ring { animation: kk-fill 1.5s linear forwards; }
+@keyframes kk-fill { to { clip-path: inset(0 0 0 0); } }
+
+#panel { position: fixed; inset: 0; background: rgba(43,45,92,.45); display: none; align-items: center; justify-content: center; z-index: 5; overflow-y: auto; padding: 16px 0; }
+#panel.open { display: flex; }
+#panel .card { background: #fff; border-radius: 24px; padding: 20px 22px; width: min(420px, 92%); color: #2b2d5c; box-shadow: 0 12px 40px rgba(0,0,0,.25); margin: auto; }
+#panel .card h2 { margin: 0 0 4px; font-family: "Kids Rounded", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif; }
+#panel .card p { margin: 0 0 14px; font-size: 13px; opacity: .7; }
+#panel .kk-who { margin: 0 0 6px; font-weight: 800; font-size: 14px; opacity: 1; background: #f1ecff; border-radius: 12px; padding: 8px 10px; }
+#panel .label { font-weight: 800; font-size: 14px; margin: 12px 0 6px; }
+#panel .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#panel .modes.two, #panel .toggles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+#panel .modes button, #panel .toggles button, #panel .done, #panel .home { padding: 12px 8px; border-radius: 14px; border: 3px solid transparent; background: #eef0ff; font-weight: 800; font-size: 15px; color: #2b2d5c; cursor: pointer; font-family: inherit; }
+#panel .modes button.on { border-color: #7c5cff; background: #ece6ff; }
+#panel .toggles button.off { opacity: .45; }
+#panel .done { width: 100%; margin-top: 16px; background: #7c5cff; color: #fff; }
+#panel .home { display: block; width: 100%; margin-top: 10px; text-align: center; text-decoration: none; }
+#panel .credit { margin: 12px 0 0; font-size: 11px; opacity: .55; }
