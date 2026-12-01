@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Memory Match</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Memory Match">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#9fe6d6">
+<link rel="preload" href="../shared/KidsRounded.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../shared/kidkit.css">
+<link rel="stylesheet" href="../shared/grownup.css">
+<style>
+  body { background: linear-gradient(180deg, #9fe6d6 0%, #d8fff4 50%, #fff3d6 100%); }
+</style>
+</head>
+<body>
+<script src="../shared/grownup.js"></script>
+<script src="../shared/kidkit.js"></script>
+<script>
+(() => {
+  // ---------- Animals and what they say on a match (the faces are shared/animals/) ----------
+  const SAYS = { dog: 'Woof woof!', cow: 'Moo!', pig: 'Oink oink!', duck: 'Quack quack!', frog: 'Ribbit!', horse: 'Neigh!', owl: 'Hoo hoo!',
+    monkey: 'Ooh ooh ah ah!', chicken: 'Bawk bawk!', elephant: 'Toot!', snake: 'Hiss!', bear: 'Grr!', whale: 'Splash!', rabbit: 'Hop hop!',
+    penguin: 'Waddle waddle!', giraffe: 'Munch munch!', panda: 'Nom nom!', zebra: 'Stripes!', hippo: 'Big yawn!', crocodile: 'Snap snap!',
+    cat: 'Meow!', lion: 'Roar!', sheep: 'Baa!', bee: 'Buzz!', dinosaur: 'Rawr!' };
+  // "Match sounds" needs sounds a kid can tell apart, so only the animals with a real call
+  const LOUD = ['dog', 'cow', 'pig', 'duck', 'frog', 'horse', 'owl', 'monkey', 'chicken', 'cat', 'lion', 'sheep', 'bee', 'snake', 'dinosaur'];
+  const BACKS = ['#ff6fb1', '#2f9bff', '#a04dff', '#ff9a1f', '#22b84a']; // one card-back color per round
+  const FLIPBACK = { slow: 2.0, medium: 1.2, fast: 0.75 };                  // seconds two different cards stay up
+
+  // ---------- Kit: canvas, input, audio, settings and the grown-up panel ----------
+  const kit = KidKit.start({
+    key: 'memoryMatch.kids.v1',
+    defaults: {
+      little: { cards: 4, pairs: 'see', flipBack: 'slow', peek: true, voice: true, sound: true },
+      big: { cards: 8, pairs: 'see', flipBack: 'medium', peek: false, voice: true, sound: true },
+    },
+    help: 'Tap a card to turn it over and find the two that match. There is no timer and nothing to lose: two cards that don\'t match just turn back over, and finding every pair brings a party and new cards.',
+    controls: [
+      { label: 'Cards', key: 'cards', options: [[4, '4'], [6, '6'], [8, '8'], [12, '12']] },
+      { label: 'Match by', key: 'pairs', options: [['see', '👀 Pictures'], ['hear', '👂 Sounds']] },
+      { label: 'Cards that don\'t match turn back', key: 'flipBack', options: [['slow', '🐢 Slowly'], ['medium', '🐇 Medium'], ['fast', '🚀 Quickly']] },
+      { toggle: 'peek', text: '👀 Peek at the start' },
+      { toggle: 'voice', text: '🗣️ Animal says hi' },
+      { toggle: 'sound', text: '🔊 Sounds' },
+      { button: '🔀 New cards', onClick: () => deal() },
+    ],
+    credit: 'Animal faces: Kenney (CC0) and Twemoji (CC BY 4.0).',
+    resize: layout,
+    update, draw,
+    down: onDown,
+    onSetting: k => { if (k === 'cards' || k === 'pairs' || k === 'peek') deal(); },
+    onWho: () => deal(),
+    onDone: () => { lastAct = performance.now(); },
+  });
+  const { rnd, clamp, shuffle, ROUND, INK, TAU } = kit;
+  const S = () => kit.settings;
+
+  // ---------- Round ----------
+  let cards = [], up = [], phase = 'deal', phaseT = 0, backT = 0, stars = 0, round = 0, backColor = BACKS[0], matches = 0;
+  let lastAct = performance.now(), hintCard = null, lastKinds = [];
+  function deal() {
+    const n = clamp(S().cards | 0, 4, 12) & ~1;
+    const pool = S().pairs === 'hear' ? LOUD : Object.keys(SAYS);
+    // new animals each round where the pool allows it
+    let fresh = shuffle(pool.filter(k => !lastKinds.includes(k)));
+    if (fresh.length < n / 2) fresh = fresh.concat(shuffle(pool.filter(k => lastKinds.includes(k))));
+    const kinds = fresh.slice(0, n / 2); lastKinds = kinds;
+    kinds.forEach(kit.animal);
+    cards = shuffle(kinds.concat(kinds)).map((kind, i) => ({ kind, i, face: false, flip: 0, matched: false, pop: 0, wig: 0, glow: 0, born: -i * 0.06 }));
+    up = []; backT = 0; matches = 0; hintCard = null;
+    backColor = BACKS[round++ % BACKS.length];
+    if (S().peek && S().pairs !== 'hear') { cards.forEach(c => { c.face = true; }); phase = 'peek'; phaseT = 1.6 + n * 0.12; }
+    else { phase = 'deal'; phaseT = 0.4 + n * 0.06; }
+    lastAct = performance.now();
+    layout();
+  }
+
+  // ---------- Layout: the biggest cards that fit, clear of the ⚙️ row and the bottom edge ----------
+  let area = { x: 0, y: 0, w: 0, h: 0 }, cw = 0, ch = 0;
+  function layout() {
+    const { W, H } = kit, ins = kit.inset();
+    const top = ins.t + 66, bottom = H - ins.b - Math.max(24, H * 0.06);
+    area = { x: ins.l + 14, y: top, w: W - ins.l - ins.r - 28, h: bottom - top };
+    const n = cards.length; if (!n) return;
+    const ratio = 0.8; // width / height
+    let best = null;
+    for (let cols = 1; cols <= n; cols++) {
+      const rows = Math.ceil(n / cols);
+      if (rows * cols - n >= cols) continue;
+      const gap = Math.max(8, kit.unit() * 0.025);
+      const w = Math.min((area.w - gap * (cols - 1)) / cols, ((area.h - gap * (rows - 1)) / rows) * ratio);
+      if (!best || w > best.w) best = { cols, rows, w, gap };
+    }
+    // 4 big cards on an iPad would be wall-sized; cap them so the grid still reads as cards
+    cw = Math.min(best.w, kit.unit() * 0.42); ch = cw / ratio;
+    const gw = best.cols * cw + (best.cols - 1) * best.gap, gh = best.rows * ch + (best.rows - 1) * best.gap;
+    const x0 = area.x + (area.w - gw) / 2, y0 = area.y + (area.h - gh) / 2;
+    cards.forEach((c, i) => {
+      const r = Math.floor(i / best.cols), col = i % best.cols;
+      // a short last row sits in the middle
+      const inRow = r === best.rows - 1 ? n - r * best.cols : best.cols, rowOff = (best.cols - inRow) * (cw + best.gap) / 2;
+      c.x = x0 + rowOff + col * (cw + best.gap) + cw / 2; c.y = y0 + r * (ch + best.gap) + ch / 2;
+    });
+  }
+
+  // ---------- Sounds ----------
+  function flipSound() { if (!kit.snd()) return; kit.sweep('sine', 520, 880, 0.07, kit.now(), 0.12, 0.004, 0.12); kit.noise(kit.now(), 0.05, 0.05, 'bandpass', 3000); }
+  function backSound() { if (!kit.snd()) return; kit.sweep('sine', 700, 420, 0.12, kit.now(), 0.08, 0.005, 0.16); }
+  function matchSound(k) {
+    if (!kit.snd()) return; const t = kit.now();
+    [0, 2, 4].forEach((s, i) => kit.tone(kit.midiFreq(67 + kit.penta(k + s)), t + i * 0.07, 0.35, 'triangle', 0.16));
+  }
+
+  // ---------- Playing ----------
+  function cardAt(x, y) {
+    for (const c of cards) if (Math.abs(x - c.x) <= cw / 2 + 6 && Math.abs(y - c.y) <= ch / 2 + 6) return c; // a little extra hit zone
+    return null;
+  }
+  // a card turns on the finger coming down, so a drag that breaks or slides off still counts as the tap
+  function onDown(p) {
+    lastAct = performance.now(); hintCard = null;
+    if (phase === 'peek') { phaseT = Math.min(phaseT, 0.3); return; } // an eager tap ends the peek early
+    if (phase !== 'play') return;
+    const c = cardAt(p.x, p.y); if (!c) return;
+    if (c.matched) { c.pop = 1; kit.sfx.boop(); if (S().voice) kit.say(SAYS[c.kind]); return; }
+    if (c.face) { c.wig = 1; if (S().pairs === 'hear') kit.say(SAYS[c.kind]); return; }
+    if (up.length === 2) turnBack(); // a new tap never waits on the last two
+    c.face = true; up.push(c); flipSound();
+    if (S().pairs === 'hear') kit.say(SAYS[c.kind]);
+    if (up.length === 2) {
+      const [a, b] = up;
+      if (a.kind === b.kind) { up = []; setTimeout(() => matched(a, b), 280); }
+      else backT = FLIPBACK[S().flipBack] || 1.2;
+    }
+  }
+  function turnBack() { up.forEach(c => { c.face = false; }); up = []; backT = 0; backSound(); }
+  function matched(a, b) {
+    if (!cards.includes(a)) return; // the round was re-dealt in the meantime
+    a.matched = b.matched = true; a.pop = b.pop = 1;
+    matchSound(matches++);
+    kit.burst(a.x, a.y, 14); kit.burst(b.x, b.y, 14);
+    if (S().voice || S().pairs === 'hear') setTimeout(() => kit.say(SAYS[a.kind]), 150);
+    if (cards.every(c => c.matched)) { phase = 'win'; phaseT = 3.4; setTimeout(win, 450); }
+  }
+  function win() {
+    if (phase !== 'win') return;
+    if (kit.who === 'big') stars++;
+    kit.sfx.fanfare(); kit.confetti(110);
+  }
+
+  function update(dt) {
+    for (const c of cards) {
+      c.born += dt;
+      c.flip += ((c.face ? 1 : 0) - c.flip) * Math.min(1, dt * 11);
+      c.pop = Math.max(0, c.pop - dt * 2.2); c.wig = Math.max(0, c.wig - dt * 2.5);
+      c.glow += dt;
+    }
+    if (backT > 0 && (backT -= dt) <= 0) turnBack();
+    if (phase === 'peek' || phase === 'deal' || phase === 'win') {
+      phaseT -= dt;
+      if (phaseT <= 0) {
+        if (phase === 'peek') { cards.forEach(c => { c.face = false; }); backSound(); phase = 'play'; lastAct = performance.now(); }
+        else if (phase === 'deal') { phase = 'play'; lastAct = performance.now(); }
+        else deal();
+      }
+    }
+    // hint: after a quiet spell a ghost finger points at a card to try; Little also gets the partner of a lone face-up card glowing
+    const idle = (performance.now() - lastAct) / 1000;
+    if (phase === 'play' && idle > (kit.who === 'little' ? 4 : 7) && !hintCard) {
+      const lone = up.length === 1 ? up[0] : null;
+      const pool = cards.filter(c => !c.face && !c.matched && (!lone || kit.who !== 'little' || c.kind === lone.kind));
+      hintCard = pool.length ? kit.pick(pool) : null;
+    }
+  }
+
+  // ---------- Drawing ----------
+  function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); }
+  function drawCard(g, c, now) {
+    const k = clamp(c.born / 0.3, 0, 1); if (k <= 0) return;
+    const grow = 1 - (1 - k) ** 3, pop = Math.sin(c.pop * Math.PI) * 0.1, wig = Math.sin(c.wig * 18) * c.wig * 0.08;
+    const sx = Math.max(0.02, Math.abs(Math.cos(c.flip * Math.PI))) * grow * (1 + pop), sy = grow * (1 + pop);
+    const showFace = c.flip > 0.5, r = cw * 0.12;
+    g.save(); g.translate(c.x, c.y); g.rotate(wig); g.scale(sx, sy);
+    g.fillStyle = 'rgba(43,45,92,.16)'; rr(g, -cw / 2, -ch / 2 + cw * 0.04, cw, ch, r); g.fill();
+    if (showFace) {
+      g.fillStyle = '#fff'; rr(g, -cw / 2, -ch / 2, cw, ch, r); g.fill();
+      g.lineWidth = Math.max(3, cw * 0.035);
+      g.strokeStyle = c.matched ? '#f5c800' : 'rgba(43,45,92,.12)'; rr(g, -cw / 2, -ch / 2, cw, ch, r); g.stroke();
+      if (S().pairs === 'hear' && !c.matched) {
+        // match by ear: every face shows the same speaker, with ripples while it is up
+        kit.drawSticker(g, '🔊', 0, 0, cw * 0.42);
+        g.strokeStyle = backColor; g.lineWidth = Math.max(2, cw * 0.02);
+        for (let i = 0; i < 2; i++) { const t = ((now / 900) + i / 2) % 1; g.globalAlpha = 1 - t; g.beginPath(); g.arc(0, 0, cw * (0.3 + t * 0.2), 0, TAU); g.stroke(); }
+        g.globalAlpha = 1;
+      } else kit.drawSticker(g, c.kind, 0, 0, cw * 0.6);
+    } else {
+      g.fillStyle = backColor; rr(g, -cw / 2, -ch / 2, cw, ch, r); g.fill();
+      g.strokeStyle = '#fff'; g.lineWidth = Math.max(3, cw * 0.04); rr(g, -cw / 2, -ch / 2, cw, ch, r); g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = Math.max(2, cw * 0.02); rr(g, -cw / 2 + cw * 0.09, -ch / 2 + cw * 0.09, cw * 0.82, ch - cw * 0.18, r * 0.6); g.stroke();
+      kit.drawSticker(g, '⭐', 0, 0, cw * 0.34);
+    }
+    g.restore();
+    // a matched pair keeps a slow sparkle so it reads as done
+    if (c.matched) {
+      const a = c.glow * 1.6 + c.i;
+      g.fillStyle = '#fff';
+      for (let i = 0; i < 2; i++) {
+        const t = a + i * Math.PI, px = c.x + Math.cos(t) * cw * 0.42, py = c.y + Math.sin(t) * ch * 0.42, s = cw * 0.05 * (0.6 + 0.4 * Math.sin(a * 2 + i));
+        g.beginPath(); g.moveTo(px, py - s * 2); g.quadraticCurveTo(px, py, px + s * 2, py); g.quadraticCurveTo(px, py, px, py + s * 2); g.quadraticCurveTo(px, py, px - s * 2, py); g.quadraticCurveTo(px, py, px, py - s * 2); g.fill();
+      }
+    }
+    if (c === hintCard && phase === 'play') {
+      // Little's partner card breathes a soft glow under the ghost finger
+      const b = 0.5 + 0.5 * Math.sin(now / 260);
+      g.strokeStyle = `rgba(255,255,255,${0.5 + 0.5 * b})`; g.lineWidth = 4 + b * 4; rr(g, c.x - cw / 2 - 5, c.y - ch / 2 - 5, cw + 10, ch + 10, r + 4); g.stroke();
+    }
+  }
+  function drawStars(g) {
+    const ins = kit.inset(), x = ins.l + 16, y = ins.t + 32, s = 26;
+    kit.drawSticker(g, '⭐', x + s / 2, y, s);
+    g.font = `900 ${s}px ${ROUND}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.lineWidth = 6; g.strokeStyle = '#fff'; g.strokeText(String(stars), x + s * 1.35, y + 2);
+    g.fillStyle = INK; g.fillText(String(stars), x + s * 1.35, y + 2);
+  }
+  function draw(g, now) {
+    g.clearRect(0, 0, kit.W, kit.H);
+    for (const c of cards) drawCard(g, c, now);
+    if (hintCard && phase === 'play') {
+      const bob = Math.sin(now / 300) * cw * 0.05;
+      g.globalAlpha = 0.8; kit.drawSticker(g, '👆', hintCard.x + cw * 0.18, hintCard.y + ch * 0.28 + bob, Math.max(40, cw * 0.32)); g.globalAlpha = 1;
+    }
+    if (kit.who === 'big') drawStars(g);
+    if (phase === 'win' && phaseT < 3.0) {
+      const k = 1 - phaseT / 3, s = kit.unit() * 0.16 * Math.min(1, k * 5) * (1 + Math.sin(k * 20) * 0.04);
+      g.font = `900 ${s}px ${ROUND}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      g.lineWidth = s * 0.16; g.strokeStyle = '#fff'; g.strokeText('Yay!', kit.W / 2, kit.H / 2);
+      g.fillStyle = '#ff4fb0'; g.fillText('Yay!', kit.W / 2, kit.H / 2);
+    }
+  }
+
+  kit.run();
+  deal();
+  // ?debug: a read-only snapshot for automated testing
+  if (kit.DEBUG) window.__memoryMatch = () => ({ who: kit.who, phase, stars, round, settings: { ...S() }, up: up.map(c => c.i), cw, ch, stickerBytes: kit.stickerBytes(),
+    cards: cards.map(c => ({ i: c.i, kind: c.kind, x: c.x, y: c.y, face: c.face, matched: c.matched })) });
+})();
+</script>
+</body>
+</html>

@@ -24,7 +24,7 @@ ROADMAP.md              backlog, ideas, history, open questions
 <game>/cover.svg        800x500 cover for the home-page tile
 ```
 
-Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/` (web-hero also vendors `matter.min.js`, Matter.js 0.19.0, MIT; brick-bash has sprites in `art/`, Kenney CC0).
+Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/`, `memory-match/` (the first game on the starter kit; web-hero also vendors `matter.min.js`, Matter.js 0.19.0, MIT; brick-bash has sprites in `art/`, Kenney CC0).
 
 ## Design rules (from research on toddler touch design; see ROADMAP.md for sources)
 
@@ -59,6 +59,7 @@ Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/`
   | Little Band last recording | `littleBand.take.v1` (the take's event list, progress: another deliberate exception to "only settings are saved") |
   | Web Hero | `webHero.kids.v1` |
   | Brick Bash | `brickBash.kids.v1` (`{ little, big }`) |
+  | Memory Match | `memoryMatch.kids.v1` (`{ little, big }`, through the kit) |
   | Magic Paint paintings | IndexedDB `magicPaint.paintings.v1`, store `pages` (PNG blobs per page, progress: the third exception to "only settings are saved") |
 
   Bump the key's version only if old saved values would break the game. New settings just get a default in the `settings` object.
@@ -67,8 +68,8 @@ Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/`
 - **Sound limiter:** every game puts a `DynamicsCompressorNode` (threshold -12 dB, knee 6, ratio 12, attack 0.003, release 0.25) between its master gain and `actx.destination`, so piles of sounds don't distort on tablet speakers.
 - **Offline (`sw.js`):** stale-while-revalidate over a fixed `FILES` list.
   - **Prefix cleanup:** all games share one origin, so `activate` may delete only caches starting with that game's prefix (`k.startsWith('<game>-')`). Never delete other games' caches.
-  - **Bump `CACHE` on every change.** Current versions: `bubble-pop-v16`, `magic-paint-v15`, `little-band-v12`, `web-hero-v9`, `brick-bash-v1`. Bumping gets installed copies to update.
-  - **Home page:** the root `sw.js` (cache `home-v4`, prefix `home-`) caches the home page, its covers and tile icons, `shared/` and the unlisted `verses/` page. The home page also registers every game's own worker (`register('<game>/sw.js', { scope: '<game>/' })`), so one visit to the home page online makes every game work offline. Each game's narrower scope wins inside its folder. Bump `home-v*` whenever anything the root `FILES` lists changes.
+  - **Bump `CACHE` on every change.** Current versions: `bubble-pop-v16`, `magic-paint-v15`, `little-band-v12`, `web-hero-v9`, `brick-bash-v1`, `memory-match-v1`. Bumping gets installed copies to update.
+  - **Home page:** the root `sw.js` (cache `home-v5`, prefix `home-`) caches the home page, its covers and tile icons, `shared/` and the unlisted `verses/` page. The home page also registers every game's own worker (`register('<game>/sw.js', { scope: '<game>/' })`), so one visit to the home page online makes every game work offline. Each game's narrower scope wins inside its folder. Bump `home-v*` whenever anything the root `FILES` lists changes.
   - **New files:** add any file the game needs to `FILES`. Every game also lists `../shared/KidsRounded.woff2`, `../shared/grownup.js` and `../shared/grownup.css` (same origin, so the paths work).
 - **Look:** soft pastel gradients and white-outlined shapes. Fonts are "Trebuchet MS" for UI and "Kids Rounded" (bundled Nunito ExtraBold, then "Arial Rounded MT Bold") for big glyphs; ink is `#2b2d5c`; the bright palette is `#ff3b3b #ff9a1f #f5c800 #22b84a #2f7bff #a04dff #ff4fb0`.
 
@@ -200,3 +201,14 @@ Decided 2026-11-30: games built from now on start from the kit; the five origina
 - **Drawing:** the field and bricks are one layer canvas (`lc`), redrawn only when `dirty` (a brick broke, a sprite loaded, a resize). Bricks use `art/brick-<color>.png` (Kenney CC0; orange and pink are hue-shifted red; purple was brightened), stretched to the cell. The paddle is a 3-slice of `art/paddle.png` so its caps keep their shape. Until sprites load, flat fallbacks draw instead. The ball is drawn live (yellow smiley that looks where it's going).
 - **Physics:** hand-rolled, sub-stepped to half the ball radius per step; a ball checks only the grid cells it overlaps and breaks one brick per step.
 - **Debug:** `?debug` gives `window.__brickBash()` (`who, level, picture, stars, left, serving, clearing, settings, paddle, field, balls`); `&auto` makes the paddle follow the lowest falling ball; `&few` leaves 3 bricks per picture.
+
+**Memory Match** (`memory-match/`)
+- **Built:** 2026-11-30 on Linux-beast, the first game on the starter kit (`shared/kidkit.js`), from GCompris's memory and memory-sound ideas (ideas only, no GCompris code or art).
+- **Settings per mode** in `memoryMatch.kids.v1`: `cards` (4, 6, 8, 12), `pairs` (`see` pictures or `hear` sounds), `flipBack` (`FLIPBACK`: slow 2.0s, medium 1.2s, fast 0.75s), `peek`, `voice`, `sound`. Little: 4, see, slow, peek on. Big kid: 8, see, medium, peek off. Changing cards, pairs or peek, or switching mode, deals a new board.
+- **Turning cards:** a card turns on `pointerdown`, so a drag that breaks or slides off still counts as the tap. A third tap while two different cards are still up turns those two back at once (a kid never waits). Matched cards stay up with a gold edge and two circling sparkles; tapping one says its animal again.
+- **Rounds:** `deal()` picks new animals where the pool allows (`lastKinds`). Phases `peek` (all face up for 1.6s plus 0.12s a card; any tap ends it early) or `deal` (cards pop in) -> `play` -> `win` (fanfare, confetti, "Yay!", 3.4s) -> a new deal. Big kid's ⭐ count only goes up and lasts the visit; Little has no score.
+- **Match by sounds** (`pairs: 'hear'`): only animals with a real call (`LOUD`); every face shows 🔊 with ripples and `kit.say()` speaks the call (`SAYS`); the faces show once matched. No peek in this mode.
+- **Hints:** after 7s idle (4s in Little) a ghost 👆 points at a face-down card. In Little with one card up, it points at that card's partner, which also glows.
+- **Layout:** `layout()` tries every column count and keeps the biggest 0.8-ratio card that fits between the ⚙️ row (`inset.t + 66`) and a clear bottom strip (`max(24px, 6%)`), capped at `0.42 * unit()` so 4 cards on an iPad stay card-sized. A short last row is centered.
+- **Debug:** `?debug` gives `window.__memoryMatch()` (`who, phase, stars, round, settings, up, cw, ch, stickerBytes, cards [{ i, kind, x, y, face, matched }]`).
+
