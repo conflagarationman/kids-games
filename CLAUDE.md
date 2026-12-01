@@ -14,6 +14,7 @@ sw.js  manifest.webmanifest  icon-180.png  icon-192.png  icon-512.png
                         the home page's offline cache and home-screen install ("Kids Games")
 shared/                 used by every page: KidsRounded.woff2 (+ OFL license), grownup.js, grownup.css;
                         kidkit.js + kidkit.css: the starter kit, used by NEW games only (see below);
+                        art/: Twemoji pictures (CC BY 4.0, CREDITS.txt) for everything a kid sees that isn't an animal face;
                         animals/: animal faces used by Bubble Pop and Magic Paint (Kenney CC0; cat, lion, sheep, bee, dinosaur are Twemoji CC BY 4.0; credits in CREDITS.txt)
 README.md               game list (keep in sync when adding or changing a game)
 ROADMAP.md              backlog, ideas, history, open questions
@@ -64,12 +65,13 @@ Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/`
   | Magic Paint paintings | IndexedDB `magicPaint.paintings.v1`, store `pages` (PNG blobs per page, progress: the third exception to "only settings are saved") |
 
   Bump the key's version only if old saved values would break the game. New settings just get a default in the `settings` object.
+- **No system emoji for kids (asset pass, 2026-11-30):** anything a kid sees is a bundled picture: an animal face from `shared/animals/` (Kenney CC0, a few Twemoji) or a Twemoji picture from `shared/art/` (CC BY 4.0, named for what it shows). The emoji stays only as the stand-in until the picture loads, and in grown-up panel labels. Each game credits its pictures in its panel and lists the files it uses in its `sw.js`. A new picture: render the Twemoji SVG at 320px, trim, reduce to 128 colors (like the others), and add it to `shared/art/`. Kit games just pass the name to `kit.drawSticker()`.
 - **Color emoji on canvas:** set `ctx.fillStyle = '#000'` right before any emoji `fillText`. Chrome applies the fill's transparency to color emoji, and this once made icons look washed out.
 - **Sticker emoji:** emoji are pre-rendered once as stickers: a white outline about 6% of the size (the glyph silhouette stamped in white at 16 offsets) and a soft shadow `rgba(43,45,92,.25)`, baked into a sprite. Keep **one master sprite per glyph** at the largest size it's drawn, and scale it down; never cache per size, because per-size caches reached 120MB and iPad Safari kills pages over its canvas memory limit.
 - **Sound limiter:** every game puts a `DynamicsCompressorNode` (threshold -12 dB, knee 6, ratio 12, attack 0.003, release 0.25) between its master gain and `actx.destination`, so piles of sounds don't distort on tablet speakers.
 - **Offline (`sw.js`):** stale-while-revalidate over a fixed `FILES` list.
   - **Prefix cleanup:** all games share one origin, so `activate` may delete only caches starting with that game's prefix (`k.startsWith('<game>-')`). Never delete other games' caches.
-  - **Bump `CACHE` on every change.** Current versions: `bubble-pop-v16`, `magic-paint-v15`, `little-band-v12`, `web-hero-v9`, `brick-bash-v1`, `memory-match-v1`, `count-it-v1`. Bumping gets installed copies to update.
+  - **Bump `CACHE` on every change.** Current versions: `bubble-pop-v17`, `magic-paint-v16`, `little-band-v13`, `web-hero-v10`, `brick-bash-v2`, `memory-match-v2`, `count-it-v2`. Bumping gets installed copies to update.
   - **Home page:** the root `sw.js` (cache `home-v6`, prefix `home-`) caches the home page, its covers and tile icons, `shared/` and the unlisted `verses/` page. The home page also registers every game's own worker (`register('<game>/sw.js', { scope: '<game>/' })`), so one visit to the home page online makes every game work offline. Each game's narrower scope wins inside its folder. Bump `home-v*` whenever anything the root `FILES` lists changes.
   - **New files:** add any file the game needs to `FILES`. Every game also lists `../shared/KidsRounded.woff2`, `../shared/grownup.js` and `../shared/grownup.css` (same origin, so the paths work).
 - **Look:** soft pastel gradients and white-outlined shapes. Fonts are "Trebuchet MS" for UI and "Kids Rounded" (bundled Nunito ExtraBold, then "Arial Rounded MT Bold") for big glyphs; ink is `#2b2d5c`; the bright palette is `#ff3b3b #ff9a1f #f5c800 #22b84a #2f7bff #a04dff #ff4fb0`.

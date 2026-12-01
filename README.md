@@ -31,3 +31,5 @@ Then open http://localhost:8777/. Offline support (service worker) only turns on
 ## Live site
 
 Published with GitHub Pages from `main`: https://conflagarationman.github.io/kids-games/
+
+Pictures: animal faces are Kenney's "Animal Pack Redux" (CC0) plus a few Twemoji; every other picture a kid sees is Twemoji by Twitter, Inc and other contributors (CC BY 4.0), in `shared/art/` (credits in `shared/art/CREDITS.txt`).
