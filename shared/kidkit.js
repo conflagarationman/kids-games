@@ -330,7 +330,9 @@
       requestAnimationFrame(loop);
       if (document.fonts) document.fonts.load(`900 64px ${ROUND}`).then(() => o.fonts && o.fonts()).catch(() => {});
       // Offline support (only works over HTTPS or localhost)
-      if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+      if ('serviceWorker' in navigator && window.isSecureContext) {
+        navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker registration failed', err));
+      }
       return kit;
     };
     return kit;
