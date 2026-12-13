@@ -1030,7 +1030,9 @@
   requestAnimationFrame(loop);
 
   // Offline support (only works over HTTPS or localhost)
-  if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker registration failed', err));
+  }
 })();
 </script>
 </body>

@@ -143,9 +143,9 @@
   // This page's own cache, plus every game's: registering each game's worker here means one visit online
   // makes all of them work offline, even games nobody has opened yet. Only works over HTTPS or localhost.
   if ('serviceWorker' in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker registration failed', err));
     addEventListener('load', () => ['bubble-pop', 'magic-paint', 'little-band', 'web-hero', 'brick-bash', 'memory-match', 'count-it'].forEach(g =>
-      navigator.serviceWorker.register(`${g}/sw.js`, { scope: `${g}/` }).catch(() => {})));
+      navigator.serviceWorker.register(`${g}/sw.js`, { scope: `${g}/` }).catch(err => console.warn(`Service worker registration failed for ${g}`, err))));
   }
 })();
 </script>
