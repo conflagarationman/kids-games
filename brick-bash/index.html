@@ -51,7 +51,7 @@
 <div id="panel">
   <div class="card">
     <h2>Grown-up settings</h2>
-    <p>Slide a finger anywhere to move the paddle and bounce the ball into the bricks. Tap to send the ball off. There's no losing: a missed ball bounces off the bubbles or comes right back on the paddle. Clear every brick to get a star and a new picture. Press and hold the ⚙️ to get back here.</p>
+    <p>Slide a finger to move the paddle and bounce the ball into the bricks. Tap to send the ball off. There's no losing: a missed ball bounces off the bubbles or comes right back on the paddle. Clear every brick to get a star and a new picture. Press and hold the ⚙️ to get back here.</p>
     <p id="whoLine"></p>
     <div class="label">Ball speed</div>
     <div class="modes">
@@ -120,7 +120,7 @@
         const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       } catch (e) {}
     }
-    if (actx && actx.state === 'suspended' && !asleep) actx.resume();
+    if (actx && actx.state !== 'running' && !asleep) actx.resume().catch(() => {});
     return actx;
   }
   const snd = () => settings.sound && actx && actx.state === 'running' && !asleep;
@@ -391,10 +391,12 @@
     for (let i = 0; i < steps; i++) { b.x += b.vx * h; b.y += b.vy * h; collide(b); if (clearT) return; }
   }
 
-  // ---------- Input: the newest finger anywhere steers the paddle ----------
+  // ---------- Input: the newest finger steers the paddle ----------
   let px = 0, targetX = 0, finger = null, lastAct = performance.now(), squish = 0;
   cv.addEventListener('pointerdown', e => {
-    e.preventDefault(); audio(); lastAct = performance.now();
+    e.preventDefault();
+    if (e.clientY >= H - inset('--sab') - 24) return; // wrists can rest here without taking over
+    audio(); lastAct = performance.now();
     finger = e.pointerId; targetX = e.clientX;
     try { cv.setPointerCapture(e.pointerId); } catch (err) {}
     if (serving && serving.t > 0.35) launch();

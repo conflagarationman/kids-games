@@ -105,7 +105,7 @@
         const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       } catch (e) {}
     }
-    if (actx && actx.state === 'suspended' && !asleep) actx.resume();
+    if (actx && actx.state !== 'running' && !asleep) actx.resume().catch(() => {});
     return actx;
   }
   const snd = () => settings.sound && audio();
@@ -931,7 +931,9 @@
   }
   function loop(t) {
     const dt = Math.min(0.05, (t - last) / 1000); last = t;
-    update(dt); draw(dt); requestAnimationFrame(loop);
+    // bedtime and the grown-up panel freeze the whole scene, shake and all
+    if (!asleep && !panel.classList.contains('open')) { update(dt); draw(dt); }
+    requestAnimationFrame(loop);
   }
 
   // ---------- Grown-up panel (press & hold 1.5s) ----------

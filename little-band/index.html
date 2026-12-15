@@ -75,7 +75,7 @@
     <div class="label">How many keys?</div>
     <div class="modes">
       <button data-range="1">1 octave (bigger keys)</button>
-      <button data-range="2">2 octaves</button>
+      <button data-range="2">Up to 2 octaves</button>
     </div>
     <div class="label">Sound</div>
     <div class="toggles">
@@ -118,7 +118,7 @@
         loadSamples();
       } catch (e) {}
     }
-    if (actx && actx.state === 'suspended' && !asleep) actx.resume();
+    if (actx && actx.state !== 'running' && !asleep) actx.resume().catch(() => {});
     return actx;
   }
   const midiFreq = m => 440 * 2 ** ((m - 69) / 12);
@@ -255,7 +255,13 @@
       nextBeat += spb; beatN++;
     }
   }
-  setInterval(scheduleBeat, 25);
+  let beatTimer = null;
+  function syncBeat() {
+    clearInterval(beatTimer);
+    beatTimes.length = 0; nextBeat = beatPulse = 0;
+    if (!document.hidden && settings.beat) beatTimer = setInterval(scheduleBeat, 25);
+  }
+  syncBeat();
 
   // ---------- Canvas & layout ----------
   const cv = document.getElementById('c'), ctx = cv.getContext('2d');
@@ -285,12 +291,16 @@
   const autoRange = () => (W - 2 * Math.max(12, W * 0.03)) / 15 >= 52 ? 2 : 1;
   function layout() {
     const sl = inset('--sal'), sr = inset('--sar'), st = inset('--sat'), sb = inset('--sab');
-    const padX = Math.max(12, W * 0.03), left = padX + sl, right = W - padX - sr;
-    const octaves = settings.range || autoRange();
+    const space = W - sl - sr;
+    const padX = Math.min(Math.max(12, W * 0.03), Math.max(0, (space - 8 * 44) / 2));
+    const left = padX + sl, right = W - padX - sr;
+    const octaves = right - left >= 15 * 44 ? settings.range || autoRange() : 1;
     const nWhite = octaves * 7 + 1; // end on the top C
-    const ww = (right - left) / nWhite;
+    // On the smallest phones wrap after E, where there's no black key to split.
+    const wrap = space < 8 * 44;
+    const ww = (right - left) / (wrap ? 5 : nWhite);
     // keyboard sits low, within thumb reach, but off the very bottom edge where wrists rest
-    const bottom = H - Math.max(20, H * 0.05) - sb;
+    const bottom = H - Math.max(24, H * 0.05) - sb;
     const portrait = H > W * 1.15;
     // wide screens: the instrument row shares the top line with the ⚙️; tall screens start below it
     const stripTop = (portrait ? Math.max(64, H * 0.07) : 10) + st;
@@ -317,12 +327,14 @@
     keys = [];
     for (let i = 0; i < nWhite; i++) {
       const deg = i % 7, oct = (i / 7) | 0, midi = 60 + oct * 12 + WHITE_STEPS[deg];
-      keys.push({ white: true, midi, deg, x: left + i * ww, y: top, w: ww, h: kh, color: NOTE_COLORS[deg], name: NOTE_NAMES[deg] });
+      const lower = wrap && i >= 3, h = wrap ? (kh - 24) / 2 : kh;
+      const x = left + (lower ? i - 3 : i) * ww, y = lower ? bottom - h : top;
+      keys.push({ white: true, midi, deg, x, y, w: ww, h, color: NOTE_COLORS[deg], name: NOTE_NAMES[deg] });
     }
     for (let i = 0; i < nWhite - 1; i++) {
       const deg = i % 7; if (!HAS_BLACK[deg]) continue;
-      const bw = ww * 0.6, midi = keys[i].midi + 1;
-      keys.push({ white: false, midi, deg, x: left + (i + 1) * ww - bw / 2, y: top, w: bw, h: kh * 0.6, color: NOTE_COLORS[deg] });
+      const k = keys[i], bw = Math.max(ww * 0.6, Math.min(44, ww * 0.8)), midi = k.midi + 1;
+      keys.push({ white: false, midi, deg, x: k.x + ww - bw / 2, y: k.y, w: bw, h: k.h * 0.6, color: NOTE_COLORS[deg] });
     }
     rebuild();
   }
@@ -413,10 +425,10 @@
   const ghost = new Map(); // keys lit by playback
   function recEvent(ev) { if (!rec) return null; ev.t = clock() - rec.t0; rec.events.push(ev); return ev; }
   function startRec() { stopPlay(); rec = { t0: clock(), events: [] }; blip('bells', 72, 120); }
-  function stopRec() {
+  function stopRec(quiet) {
     if (!rec) return;
     if (rec.events.length) { take = rec.events; saveTake(); }
-    rec = null; blip('bells', 67, 120);
+    rec = null; if (!quiet) blip('bells', 67, 120);
   }
   function startPlay() {
     if (!take || !audio()) return;
@@ -456,7 +468,9 @@
 
   const grab = k => k ? { key: k, voice: pressKey(k), ev: recEvent({ kind: 'key', midi: k.midi, voice: settings.voice, dur: 0.4 }) } : {};
   cv.addEventListener('pointerdown', e => {
-    e.preventDefault(); audio();
+    e.preventDefault();
+    if (e.clientY >= H - inset('--sab') - 24) return; // an existing slide can still reach below the keys
+    audio();
     const b = buttonAt(e.clientX, e.clientY);
     if (b) { tapButton(b); fingers.set(e.pointerId, { button: b }); return; }
     fingers.set(e.pointerId, grab(keyAt(e.clientX, e.clientY)));
@@ -473,7 +487,10 @@
   const lift = e => { releaseKey(fingers.get(e.pointerId)); fingers.delete(e.pointerId); };
   addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
   addEventListener('blur', releaseAll);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { releaseAll(); stopPlay(); stopRec(true); }
+    syncBeat();
+  });
   addEventListener('contextmenu', e => e.preventDefault());
   document.addEventListener('gesturestart', e => e.preventDefault()); // iOS pinch zoom
 
@@ -551,7 +568,7 @@
     const whites = keys.filter(k => k.white);
     if (whites.length) {
       const first = whites[0], lastK = whites[whites.length - 1];
-      sbox = { x: Math.floor(first.x) - 2, y: Math.floor(first.y) - 2, w: Math.ceil(lastK.x + lastK.w - first.x) + 4, h: Math.ceil(first.h) + 4 };
+      sbox = { x: Math.floor(first.x) - 2, y: Math.floor(first.y) - 2, w: Math.ceil(lastK.x + lastK.w - first.x) + 4, h: Math.ceil(lastK.y + lastK.h - first.y) + 4 };
       staticKeys = staticKeys || document.createElement('canvas');
       staticKeys.width = Math.ceil(sbox.w * dpr); staticKeys.height = Math.ceil(sbox.h * dpr);
       const g = staticKeys.getContext('2d');
@@ -694,7 +711,7 @@
     each('[data-range]', b => b.classList.toggle('on', +b.dataset.range === (settings.range || autoRange())));
     document.getElementById('tSound').classList.toggle('off', !settings.sound);
   }
-  each('[data-beat]', b => b.onclick = () => { settings.beat = +b.dataset.beat; saveSettings(); syncPanel(); audio(); });
+  each('[data-beat]', b => b.onclick = () => { settings.beat = +b.dataset.beat; syncBeat(); saveSettings(); syncPanel(); audio(); });
   each('[data-song]', b => b.onclick = () => { settings.song = b.dataset.song; songPos = 0; songDone = 0; dirty = true; saveSettings(); syncPanel(); });
   each('[data-labels]', b => b.onclick = () => { settings.labels = b.dataset.labels; saveSettings(); syncPanel(); rebuild(); });
   each('[data-range]', b => b.onclick = () => { settings.range = +b.dataset.range; saveSettings(); layout(); syncPanel(); });
