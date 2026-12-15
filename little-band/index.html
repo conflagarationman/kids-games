@@ -450,6 +450,7 @@
   function startRec() { stopPlay(); rec = { t0: clock(), events: [] }; blip('bells', 72, 120); }
   function stopRec(quiet) {
     if (!rec) return;
+    for (const f of fingers.values()) if (f.ev) f.ev.dur = Math.max(0.08, clock() - rec.t0 - f.ev.t); // keys still held keep their real length
     if (rec.events.length) { take = rec.events; saveTake(); }
     rec = null; if (!quiet) blip('bells', 67, 120);
   }

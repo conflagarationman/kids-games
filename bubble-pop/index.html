@@ -1403,7 +1403,7 @@
     touch(e.clientX, e.clientY, false);
   });
   const lift = e => { down.delete(e.pointerId); fingers.delete(e.pointerId); inBoss.delete(e.pointerId); lastHit.delete(e.pointerId); };
-  addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
+  addEventListener('pointerup', lift); addEventListener('pointercancel', lift); cv.addEventListener('lostpointercapture', lift);
   function clearPointers() { down.clear(); fingers.clear(); inBoss.clear(); lastHit.clear(); }
   addEventListener('blur', clearPointers);
   document.addEventListener('visibilitychange', () => {

@@ -885,7 +885,7 @@
       else { s.painting = true; paintSegment(s, s.x0 + 0.1, s.y0); }
     }
   };
-  addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
+  addEventListener('pointerup', lift); addEventListener('pointercancel', lift); cv.addEventListener('lostpointercapture', lift); // a lost touch ends its stroke, never stamps
   addEventListener('blur', () => strokes.clear());
   addEventListener('contextmenu', e => e.preventDefault());
   document.addEventListener('gesturestart', e => e.preventDefault()); // iOS pinch zoom

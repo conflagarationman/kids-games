@@ -610,7 +610,7 @@
     const lx = a.x0 - a.x, ly = a.y0 - a.y;
     if (Math.hypot(lx, ly) >= 12) { const v = launchFrom(lx, ly); fire(v.vx, v.vy); }
     // the browser took the touch away (a system popup, a palm): a pull that was aimed still fires, but a touch that never moved does nothing
-    else if (e.type === 'pointercancel') return;
+    else if (e.type !== 'pointerup') return; // cancelled or capture lost
     else if (a.x0 > heroX + u * 1.2) {
       const hit = settings.tap === 'yank' && live ? pickBody(a.x0, a.y0) : null;
       if (hit && yanks.length < 2) yank(hit, a.x0, a.y0);
@@ -619,7 +619,7 @@
     else heroJump();
   };
   addEventListener('pointerup', endAim); addEventListener('pointercancel', endAim);
-  cv.addEventListener('lostpointercapture', e => { if (aim && aim.id === e.pointerId) aim = null; });
+  cv.addEventListener('lostpointercapture', endAim); // a broken drag still fires a pull that was aimed
   addEventListener('blur', () => { aim = null; });
   document.addEventListener('visibilitychange', () => { if (document.hidden) aim = null; });
   addEventListener('contextmenu', e => e.preventDefault());
