@@ -77,6 +77,7 @@
 <div id="panel">
   <div class="card">
     <h2>Grown-up settings</h2>
+    <p id="whoLine"></p>
     <p>Drag to paint, tap to stamp. Press and hold the ⚙️ to get back here.</p>
     <div class="label">Paint colors</div>
     <div class="modes">
@@ -188,9 +189,20 @@
   // ---------- Settings (only settings are saved) ----------
   const KEY = 'magicPaint.kids.v1';
   // brush is 'rainbow', 'crayons' (a surprise color each stroke) or a color the kid picked
-  let settings = { brush: 'rainbow', brushStyle: 'smooth', stamps: 'mix', paper: 'day', sound: true, palette: 'show', size: '1', page: '' };
-  try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) {}
-  const saveSettings = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) {} };
+  const DEFAULTS = {
+    little: { brush: 'rainbow', brushStyle: 'smooth', stamps: 'mix', paper: 'day', sound: true, palette: 'show', size: '1.7', page: '' },
+    big: { brush: 'rainbow', brushStyle: 'smooth', stamps: 'mix', paper: 'day', sound: true, palette: 'show', size: '1', page: '' },
+  };
+  const all = { little: { ...DEFAULTS.little }, big: { ...DEFAULTS.big } };
+  const saveSettings = () => { try { localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) {} };
+  try {
+    const old = JSON.parse(localStorage.getItem(KEY));
+    if (old && typeof old === 'object') {
+      if (old.little || old.big) { Object.assign(all.little, old.little); Object.assign(all.big, old.big); }
+      else { Object.assign(all.big, old); saveSettings(); } // the old shared choices become Big kid's
+    }
+  } catch (e) {}
+  let who = KidsGrownup.who(), settings = all[who];
   const applyPaper = () => document.body.classList.toggle('night', settings.paper === 'night');
   applyPaper();
   const loadStamps = () => (STAMPS[settings.stamps] || STAMPS.mix).forEach(loadArt);
@@ -226,7 +238,13 @@
   addEventListener('resize', resize);
   let fitSrc = null; // { img, box }: the painting as it was before a run of resizes, dropped as soon as it changes
   function dropFit() { if (fitSrc) { if (fitSrc.img.close) fitSrc.img.close(); else fitSrc.img.width = 0; fitSrc = null; } }
-  function inked() { dirty = true; dropFit(); }
+  let idleSave, loaded = false; // loaded: last visit's paintings have been read
+  // never save before the stored copy is read, or this visit's strokes would replace it instead of joining it
+  function idleSaveNow() { if (loaded) persistCurrent(); else idleSave = setTimeout(idleSaveNow, 1000); }
+  function inked() {
+    dirty = true; dropFit();
+    clearTimeout(idleSave); idleSave = setTimeout(idleSaveNow, 3000);
+  }
   const unit = () => Math.min(W, H);
 
   // ---------- Audio ----------
@@ -547,7 +565,6 @@
       a: shape((x, y, r, a0, a1) => g.arc(x, y, r, a0, a1)),
     });
   }
-  let warmTimer = 0;
   function drawOutline() {
     wake(); // a new outline (page, resize, paper) has to be drawn
     outline.width = cv.width; outline.height = cv.height; wall = null; for (const c of fillPool) c.width = 0; fillPool.length = 0;
@@ -561,11 +578,6 @@
     g.setTransform(1, 0, 0, 1, 0, 0);
     const d = g.getImageData(0, 0, outline.width, outline.height).data;
     labelRegions(d, outline.width, outline.height);
-    // warm one fill canvas a moment later, so the first tap on a page doesn't pay for the big allocation (and the page switch doesn't)
-    clearTimeout(warmTimer); warmTimer = setTimeout(() => {
-      if (fillPool.length || !wall) return;
-      const c = takeFillCanvas(outline.width, outline.height), cx = c.getContext('2d'); cx.fillRect(0, 0, 1, 1); cx.clearRect(0, 0, 1, 1); fillPool.push(c);
-    }, 400);
   }
   // builds wall and numbers every open area once per page, so a tap is a lookup instead of a flood fill.
   // One pass cuts each row into open runs, neighbouring rows' runs that touch are joined (union-find), then each run is labeled
@@ -640,10 +652,10 @@
     })).catch(() => null);
     return { put: v => run('readwrite', s => s.put(v)), del: name => run('readwrite', s => s.delete(name)), all: () => run('readonly', s => s.getAll()) };
   })();
-  const gens = new Map(); // page name -> bumped by every clear, so an encode still in flight can't bring a cleared painting back
+  const gens = new Map(); // only the latest snapshot for each page can write, and Clear supersedes all of them
   const gen = k => gens.get(k) || 0;
   function keep(key, e) {
-    const g = gen(key);
+    const g = gen(key) + 1; gens.set(key, g);
     Promise.all(e.blobs).then(bs => { if (g === gen(key) && bs.every(Boolean)) store.put({ name: key, ...e, blobs: bs }); }).catch(() => {});
   }
   function drop(key) { gens.set(key, gen(key) + 1); saved.delete(key); store.del(key); }
@@ -670,13 +682,18 @@
     }
     pctx.drawImage(image, x, y, w * scale, h * scale);
   }
+  function bakeFill(f) {
+    pctx.save(); pctx.setTransform(1, 0, 0, 1, 0, 0); pctx.drawImage(f.fc, f.x0, f.y0); pctx.restore();
+    giveFillCanvas(f);
+  }
   function bakeAll() {
     // stamps and fills still animating are part of the picture
     for (const s of stamps) drawStamp(pctx, s, 1);
-    for (const f of fills) { pctx.save(); pctx.setTransform(1, 0, 0, 1, 0, 0); pctx.drawImage(f.fc, f.x0, f.y0, f.fw, f.fh, f.x0, f.y0, f.fw, f.fh); pctx.restore(); giveFillCanvas(f); }
+    for (const f of fills) bakeFill(f);
     stamps.length = 0; fills.length = 0;
   }
   function snapshot(leaving) {
+    clearTimeout(idleSave);
     if (!dirty) return; // keep the original PNG until the kid adds paint
     bakeAll();
     const key = settings.page, base = restoring === key && saved.get(key);
@@ -692,6 +709,18 @@
   function persistCurrent() { snapshot(false); }
   document.addEventListener('visibilitychange', () => { if (document.hidden) persistCurrent(); });
   addEventListener('pagehide', persistCurrent);
+  async function decodeLayer(blob) {
+    if (window.createImageBitmap) {
+      try { return await createImageBitmap(blob); } catch (e) {}
+    }
+    const url = URL.createObjectURL(blob);
+    try {
+      return await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img); img.onerror = reject; img.src = url;
+      });
+    } finally { URL.revokeObjectURL(url); }
+  }
   function restorePage() {
     const key = settings.page, e = saved.get(key);
     if (!e) return;
@@ -701,11 +730,11 @@
       // an encode that failed (null) is skipped, with its box, so the other layers still come back
       const ok = bs.map((b, i) => [b, e.layerBoxes[i]]).filter(([b]) => b);
       boxes = ok.map(([, box]) => box);
-      return Promise.all(ok.map(([b]) => createImageBitmap(b)));
+      return Promise.all(ok.map(([b]) => decodeLayer(b)));
     }).then(bmps => {
       // the kid moved on to another page meanwhile: leave the snapshot saved for next time
-      if (visit !== visits) { bmps.forEach(b => b.close()); return; }
-      if (saved.get(key) !== e) { bmps.forEach(b => b.close()); return; } // cleared meanwhile
+      if (visit !== visits) { bmps.forEach(b => b.close && b.close()); return; }
+      if (saved.get(key) !== e) { bmps.forEach(b => b.close && b.close()); return; } // cleared meanwhile
       restoring = null;
       // Draw underneath any new paint, using the current box even if resized during decode.
       const ink0 = !dirty;
@@ -715,16 +744,19 @@
       dropFit();
       // a single untouched layer stays the source for rotations, so reopening in landscape and turning back doesn't shrink it
       if (ink0 && bmps.length === 1) fitSrc = { img: bmps[0], box: boxes[0] };
-      else bmps.forEach(b => b.close());
+      else bmps.forEach(b => b.close && b.close());
       if (bmps.length) { blank = false; wake(); }
     }).catch(() => {}); // keep the original layers for a retry on the next visit
   }
   function setPage(name) {
     name = name || '';
     if (name === settings.page) return; // already here: keep the painting
-    leavePage(); restoring = null; visits++;
-    clearPaint();
-    settings.page = name; saveSettings();
+    leavePage(); settings.page = name; saveSettings();
+    enterPage();
+  }
+  function enterPage() {
+    const name = settings.page;
+    restoring = null; visits++; clearPaint();
     page = name ? { name, ...pageBox() } : null;
     drawOutline(); blank = true; idle = 0; syncPages();
     restorePage();
@@ -732,16 +764,17 @@
   // flood-fill the open area under the finger, then pour it in from that spot
   const rgbOf = (() => { const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); c.canvas.width = c.canvas.height = 1;
     return css => { c.clearRect(0, 0, 1, 1); c.fillStyle = css; c.fillRect(0, 0, 1, 1); return c.getImageData(0, 0, 1, 1).data; }; })();
-  // fill canvases are page-sized and a fresh one per tap makes a big allocation, so one is kept and reused (cleared by box when done)
+  // Reuse one small region. Release large backgrounds as soon as they finish pouring.
   const fillPool = [];
   function takeFillCanvas(w, h) {
     const c = fillPool.pop();
     if (c && c.width === w && c.height === h) return c;
-    const n = document.createElement('canvas'); n.width = w; n.height = h; return n;
+    const n = c || document.createElement('canvas'); n.width = w; n.height = h; return n;
   }
   function giveFillCanvas(f) {
-    f.fc.getContext('2d').clearRect(f.x0, f.y0, f.fw, f.fh);
-    if (fillPool.length < 1) fillPool.push(f.fc); else f.fc.width = 0; // one idle page-sized canvas is plenty; free the rest
+    if (fillPool.length || f.fw * f.fh > 512 * 512) { f.fc.width = 0; return; }
+    f.fc.getContext('2d').clearRect(0, 0, f.fw, f.fh);
+    fillPool.push(f.fc);
   }
   const regionBox = id => [boxes[id * 4], boxes[id * 4 + 1], boxes[id * 4 + 2], boxes[id * 4 + 3]];
   // the old way, for pages with more than 65535 open areas: flood from the tap, leaving the result in floodMask
@@ -776,20 +809,26 @@
       if (!ok) return false;
     }
     const [x0, y0, x1, y1] = labels ? regionBox(labels[py * w + px]) : floodBox(px, py);
-    const fw = x1 - x0 + 1, fh = y1 - y0 + 1, fc = takeFillCanvas(w, h);
+    const fw = x1 - x0 + 1, fh = y1 - y0 + 1;
+    // Even several taps on the background share a budget of two screens.
+    let pixels = fills.reduce((n, f) => n + f.fw * f.fh, fw * fh);
+    while (pixels > 2 * w * h) {
+      const old = fills.shift(); pixels -= old.fw * old.fh; bakeFill(old);
+    }
+    const fc = takeFillCanvas(fw, fh);
     const fx = fc.getContext('2d');
     if (labels) {
       // draw the region's runs: the work follows its outline, not its area, so the big background is as quick as a small shape
       const id = labels[py * w + px];
       fx.fillStyle = css; fx.beginPath();
-      for (let k = runAt[id], e = runAt[id + 1]; k < e; k++) fx.rect(runs[k * 3], runs[k * 3 + 1], runs[k * 3 + 2], 1);
+      for (let k = runAt[id], e = runAt[id + 1]; k < e; k++) fx.rect(runs[k * 3] - x0, runs[k * 3 + 1] - y0, runs[k * 3 + 2], 1);
       fx.fill();
     } else {
       const img = fx.createImageData(fw, fh), [r, g, b] = rgbOf(css);
       const px4 = new Uint8Array([r, g, b, 255]), packed = new Uint32Array(px4.buffer)[0], out = new Uint32Array(img.data.buffer);
       for (let yy = 0; yy < fh; yy++) for (let xx = 0; xx < fw; xx++) if (floodMask[(yy + y0) * w + xx + x0]) out[yy * fw + xx] = packed;
       floodMask = null;
-      fx.putImageData(img, x0, y0);
+      fx.putImageData(img, 0, 0);
     }
     const far = Math.hypot(Math.max(px - x0, x1 - px), Math.max(py - y0, y1 - py)); // farthest corner
     fills.push({ fc, x0, y0, fw, fh, px, py, far, t: 0 }); inked();
@@ -802,6 +841,8 @@
     const t = actx.currentTime; [0, 2, 4].forEach((n, i) => tone(NOTES[n + 1], t + i * 0.06, 0.3, 'triangle', 0.1));
   }
   function clearPaint() {
+    clearTimeout(idleSave);
+    for (const f of fills) giveFillCanvas(f);
     strokes.clear(); // Clear and page changes both end every finger's stroke
     pctx.save(); pctx.setTransform(1, 0, 0, 1, 0, 0); pctx.clearRect(0, 0, paint.width, paint.height); pctx.restore();
     stamps.length = 0; fills.length = 0; dirty = false; dropFit(); wake();
@@ -855,7 +896,7 @@
     idle += dt;
     for (let i = fills.length - 1; i >= 0; i--) {
       const f = fills[i]; f.t += dt;
-      if (f.t > 0.35) { pctx.save(); pctx.setTransform(1, 0, 0, 1, 0, 0); pctx.drawImage(f.fc, f.x0, f.y0, f.fw, f.fh, f.x0, f.y0, f.fw, f.fh); pctx.restore(); giveFillCanvas(f); fills.splice(i, 1); }
+      if (f.t > 0.35) { bakeFill(f); fills.splice(i, 1); }
     }
     if (blank && idle > 2 && !page) {
       hintT += dt * 1.6;
@@ -879,7 +920,7 @@
     for (const f of fills) {
       // the color pours out from the finger
       const k = Math.min(1, f.t / 0.35), r = f.far * (1 - (1 - k) * (1 - k)) + 2;
-      ctx.save(); ctx.beginPath(); ctx.arc(f.px, f.py, r, 0, TAU); ctx.clip(); ctx.drawImage(f.fc, f.x0, f.y0, f.fw, f.fh, f.x0, f.y0, f.fw, f.fh); ctx.restore();
+      ctx.save(); ctx.beginPath(); ctx.arc(f.px, f.py, r, 0, TAU); ctx.clip(); ctx.drawImage(f.fc, f.x0, f.y0); ctx.restore();
     }
     if (page) ctx.drawImage(outline, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -939,14 +980,22 @@
 
   // ---------- Grown-up panel (press & hold 1.5s) ----------
   const pb = document.getElementById('parentBtn'), panel = document.getElementById('panel');
-  let holdTimer = null;
-  const startHold = e => { e.preventDefault(); pb.classList.add('holding'); clearTimeout(holdTimer); holdTimer = setTimeout(openPanel, 1500); };
-  const endHold = () => { pb.classList.remove('holding'); clearTimeout(holdTimer); };
-  pb.addEventListener('pointerdown', startHold);
-  pb.addEventListener('pointerup', endHold); pb.addEventListener('pointerleave', endHold); pb.addEventListener('pointercancel', endHold);
+  if (window.KidsGrownup && KidsGrownup.holdGear) KidsGrownup.holdGear(pb, openPanel);
 
-  function openPanel() { endHold(); strokes.clear(); syncPanel(); panel.classList.add('open'); }
+  function openPanel() { strokes.clear(); syncPanel(); panel.classList.add('open'); }
+  function applyWho(w) {
+    if (w === who) return;
+    strokes.clear();
+    const changed = settings.page !== all[w].page, refit = settings.palette !== all[w].palette;
+    if (changed) leavePage();
+    who = w; settings = all[w];
+    applyPaper(); loadStamps(); syncPalette();
+    if (changed) enterPage(); else if (refit) resize(); else drawOutline();
+    syncPanel();
+  }
+  addEventListener('kidswho', e => applyWho(e.detail));
   function syncPanel() {
+    document.getElementById('whoLine').textContent = who === 'little' ? '🧸 Little settings' : '🚀 Big kid settings';
     for (const k of ['brush', 'stamps', 'paper', 'palette', 'size', 'page'])
       document.querySelectorAll(`#panel [data-${k}]`).forEach(b => b.classList.toggle('on', b.dataset[k] === settings[k]));
     document.querySelectorAll('#panel [data-bstyle]').forEach(b => b.classList.toggle('on', b.dataset.bstyle === (settings.brushStyle === 'crayon' ? 'crayon' : 'smooth')));
@@ -1035,7 +1084,8 @@
     const px = cv.width * cv.height * 4;
     return { canvasMB: +(3 * px / 1048576).toFixed(1), // main, paint and outline layers
       stickerCount: stickers.size, stickerMB: +(stickerBytes / 1048576).toFixed(1),
-      fillPoolCanvases: fillPool.length, fillPoolMB: +(fillPool.length * px / 1048576).toFixed(1), fillsInFlight: fills.length,
+      fillPoolCanvases: fillPool.length, fillPoolMB: +(fillPool.reduce((n, c) => n + c.width * c.height * 4, 0) / 1048576).toFixed(1),
+      fillsInFlight: fills.length, fillsMB: +(fills.reduce((n, f) => n + f.fw * f.fh * 4, 0) / 1048576).toFixed(1),
       regionMapMB: +(((labels ? labels.byteLength : 0) + (wall ? wall.byteLength : 0) + (runs ? runs.byteLength : 0) + (boxes ? boxes.byteLength : 0) + (runAt ? runAt.byteLength : 0)) / 1048576).toFixed(1),
       savedPages: saved.size, savedKB: +(sizes.reduce((a, b) => a + b, 0) / 1024).toFixed(1) };
   };
@@ -1049,8 +1099,8 @@
       if (!r.layerBoxes) r.layerBoxes = r.blobs.map(() => legacyBox(r));
       saved.set(r.name, r);
     }
-    restorePage();
-  }).catch(() => {});
+    loaded = true; restorePage();
+  }).catch(() => { loaded = true; });
   // The shared grown-up timer eases the sound down at bedtime and stops it at goodnight
   if (window.KidsGrownup) KidsGrownup.register({
     setVolume(v) { vol = v; asleep = false; if (master) master.gain.setTargetAtTime(0.54 * v, actx.currentTime, 0.3); },

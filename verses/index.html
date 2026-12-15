@@ -136,17 +136,25 @@
 
   // ---------- Listen: read the whole verse, words light up as they're spoken ----------
   // Word boundary events drive the highlight when the voice sends them; otherwise a timer estimates it.
-  let mode = 'idle', timers = [], gotBoundary = false;
+  let mode = 'idle', timers = [], session = 0;
+  const idleHint = hint.textContent;
   const listenBtn = document.getElementById('listen'), turnBtn = document.getElementById('turn');
-  function stopAll() { stopVoice(); timers.forEach(clearTimeout); timers = []; mode = 'idle'; listenBtn.classList.remove('on'); turnBtn.classList.remove('on'); }
+  function cancelTimers() { timers.forEach(clearTimeout); timers = []; }
+  function endReading() {
+    session++; cancelTimers(); mode = 'idle';
+    listenBtn.classList.remove('on'); turnBtn.classList.remove('on');
+  }
+  function stopAll() { endReading(); stopVoice(); clear(); hint.textContent = idleHint; }
   function listen() {
-    stopAll(); clear(); mode = 'listen'; listenBtn.classList.add('on'); hint.textContent = 'Listen…';
+    stopAll(); mode = 'listen'; listenBtn.classList.add('on'); hint.textContent = 'Listen…';
     const rate = 0.8;
     if (!voice) { timedRead(rate); return; }
     const u = utter(spoken + '. ' + verse.say + '.', rate);
-    gotBoundary = false;
+    const id = session;
+    let gotBoundary = false;
     u.onboundary = e => {
-      if (e.name && e.name !== 'word') return;
+      if (id !== session || (e.name && e.name !== 'word')) return;
+      if (!gotBoundary) cancelTimers();
       gotBoundary = true;
       let i = words.findIndex((w, j) => e.charIndex >= w.start && (j === words.length - 1 || e.charIndex < words[j + 1].start));
       if (e.charIndex >= spoken.length) i = words.length; // reading the reference at the end
@@ -154,10 +162,11 @@
     };
     let started = false;
     u.onstart = () => { started = true; };
-    u.onend = () => { if (mode === 'listen') finish(); };
-    speechSynthesis.speak(u);
+    u.onend = () => { if (id === session) finish(); };
+    u.onerror = () => { if (id === session) stopAll(); };
     // no word timing (or no voice at all) after a moment: light the words on an estimated beat instead
     timers.push(setTimeout(() => { if (!gotBoundary && mode === 'listen') timedRead(rate, started); }, 900));
+    speechSynthesis.speak(u);
   }
   // fallback when the voice doesn't report word timing: estimate it from word length
   function timedRead(rate, alreadyTalking) {
@@ -172,7 +181,7 @@
   // ---------- Your turn: every tap lights the next word and says it ----------
   let next = 0;
   function startTurn() {
-    stopAll(); clear(); mode = 'turn'; next = 0; turnBtn.classList.add('on');
+    stopAll(); mode = 'turn'; next = 0; turnBtn.classList.add('on');
     hint.textContent = 'Tap anywhere for the next word!';
     words[0].el.classList.add('next');
   }
@@ -187,7 +196,7 @@
 
   // ---------- Celebrate ----------
   function finish() {
-    mode = 'idle'; listenBtn.classList.remove('on'); turnBtn.classList.remove('on');
+    endReading();
     words.forEach(w => w.el.classList.add('lit')); light(-1);
     document.querySelectorAll('.phrase').forEach(r => r.classList.add('lit'));
     hint.textContent = 'You did it! ' + verse.ref + ' ⭐';
