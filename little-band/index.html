@@ -51,6 +51,7 @@
 <div id="panel">
   <div class="card">
     <h2>Grown-up settings</h2>
+    <p id="whoLine"></p>
     <p>A real keyboard: hold a key to keep the note ringing, slide along to run up and down. Tap 🎹 🔔 🎸 🎺 to change the sound. ● records up to 20 seconds of playing and ▶ plays it back. With a song on, a star shows the next key; wrong keys just play. Press and hold the ⚙️ to get back here.</p>
     <div class="label">Play-along beat</div>
     <div class="modes">
@@ -94,9 +95,20 @@
 (() => {
   // ---------- Settings (only settings are saved) ----------
   const KEY = 'littleBand.kids.v2';
-  let settings = { beat: 0, labels: 'colors', range: 0, sound: true, voice: 'piano', song: '' };
-  try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) {}
-  const saveSettings = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) {} };
+  const DEFAULTS = {
+    little: { beat: 0, labels: 'colors', range: 1, sound: true, voice: 'piano', song: '' },
+    big: { beat: 0, labels: 'colors', range: 0, sound: true, voice: 'piano', song: '' },
+  };
+  const all = { little: { ...DEFAULTS.little }, big: { ...DEFAULTS.big } };
+  const saveSettings = () => { try { localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) {} };
+  try {
+    const old = JSON.parse(localStorage.getItem(KEY));
+    if (old && typeof old === 'object') {
+      if (old.little || old.big) { Object.assign(all.little, old.little); Object.assign(all.big, old.big); }
+      else { Object.assign(all.big, old); saveSettings(); } // the old shared choices become Big kid's
+    }
+  } catch (e) {}
+  let who = KidsGrownup.who(), settings = all[who];
 
   // ---------- Audio: every instrument is made right here, no sound files ----------
   let actx = null, master = null, noiseBuf = null;
@@ -696,15 +708,20 @@
 
   // ---------- Grown-up panel (press & hold 1.5s) ----------
   const pb = document.getElementById('parentBtn'), panel = document.getElementById('panel');
-  let holdTimer = null;
-  const startHold = e => { e.preventDefault(); pb.classList.add('holding'); clearTimeout(holdTimer); holdTimer = setTimeout(openPanel, 1500); };
-  const endHold = () => { pb.classList.remove('holding'); clearTimeout(holdTimer); };
-  pb.addEventListener('pointerdown', startHold);
-  pb.addEventListener('pointerup', endHold); pb.addEventListener('pointerleave', endHold); pb.addEventListener('pointercancel', endHold);
+  if (window.KidsGrownup && KidsGrownup.holdGear) KidsGrownup.holdGear(pb, openPanel);
 
-  function openPanel() { endHold(); releaseAll(); syncPanel(); panel.classList.add('open'); }
+  function openPanel() { releaseAll(); syncPanel(); panel.classList.add('open'); }
   const each = (sel, fn) => document.querySelectorAll(sel).forEach(fn);
+  function applyWho(w) {
+    if (w === who) return;
+    releaseAll(); stopPlay(); stopRec(true);
+    who = w; settings = all[w];
+    songPos = 0; songDone = 0; syncBeat(); layout();
+    syncPanel();
+  }
+  addEventListener('kidswho', e => applyWho(e.detail));
   function syncPanel() {
+    document.getElementById('whoLine').textContent = who === 'little' ? '🧸 Little settings' : '🚀 Big kid settings';
     each('[data-beat]', b => b.classList.toggle('on', +b.dataset.beat === settings.beat));
     each('[data-labels]', b => b.classList.toggle('on', b.dataset.labels === settings.labels));
     each('[data-song]', b => b.classList.toggle('on', b.dataset.song === settings.song));

@@ -288,12 +288,8 @@
         else if (c.onClick) { if (c.close !== false) close(); c.onClick(); }
       } else if (b.classList.contains('done')) { close(); o.onDone && o.onDone(); }
     });
-    let holdTimer = null;
-    const startHold = e => { e.preventDefault(); pb.classList.add('holding'); clearTimeout(holdTimer); holdTimer = setTimeout(openPanel, 1500); };
-    const endHold = () => { pb.classList.remove('holding'); clearTimeout(holdTimer); };
-    pb.addEventListener('pointerdown', startHold);
-    pb.addEventListener('pointerup', endHold); pb.addEventListener('pointerleave', endHold); pb.addEventListener('pointercancel', endHold);
-    function openPanel() { endHold(); ptrs.clear(); syncPanel(); panel.classList.add('open'); }
+    if (window.KidsGrownup && KidsGrownup.holdGear) KidsGrownup.holdGear(pb, openPanel);
+    function openPanel() { ptrs.clear(); syncPanel(); panel.classList.add('open'); }
     function close() { panel.classList.remove('open'); kit.audio(); }
     kit.panelOpen = () => panel.classList.contains('open');
     kit.openPanel = openPanel;

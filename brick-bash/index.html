@@ -581,13 +581,9 @@
 
   // ---------- Grown-up panel (press & hold 1.5s) ----------
   const pb = document.getElementById('parentBtn'), panel = document.getElementById('panel');
-  let holdTimer = null;
-  const startHold = e => { e.preventDefault(); pb.classList.add('holding'); clearTimeout(holdTimer); holdTimer = setTimeout(openPanel, 1500); };
-  const endHold = () => { pb.classList.remove('holding'); clearTimeout(holdTimer); };
-  pb.addEventListener('pointerdown', startHold);
-  pb.addEventListener('pointerup', endHold); pb.addEventListener('pointerleave', endHold); pb.addEventListener('pointercancel', endHold);
+  if (window.KidsGrownup && KidsGrownup.holdGear) KidsGrownup.holdGear(pb, openPanel);
 
-  function openPanel() { endHold(); finger = null; syncPanel(); panel.classList.add('open'); }
+  function openPanel() { finger = null; syncPanel(); panel.classList.add('open'); }
   function syncPanel() {
     document.getElementById('whoLine').textContent = who === 'little' ? 'These settings are for 🧸 Little.' : 'These settings are for 🚀 Big kid.';
     document.querySelectorAll('[data-speed]').forEach(b => b.classList.toggle('on', b.dataset.speed === settings.speed));

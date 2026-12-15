@@ -18,7 +18,12 @@
   let st = { limit: 0, show: 'ring', remainingMs: 0, lastTick: Date.now(), state: 'playing' };
   let lastSave = 0;
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } };
-  const save = () => { lastSave = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+  let saveFailed = false;
+  function write(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); }
+    catch (e) { saveFailed = true; syncPanels(); }
+  }
+  const save = () => { lastSave = Date.now(); write(KEY, st); };
   function adopt(o) {
     if (!o || typeof o !== 'object') return false;
     const lim = Math.round(+o.limit);
@@ -57,6 +62,32 @@
   });
   addEventListener('pagehide', () => { if (st.limit) { account(Date.now()); save(); } });
   addEventListener('storage', e => { if (e.key === KEY) refresh(); });
+
+  // ---------- Grown-up gear ----------
+  function holdGear(gear, open) {
+    let id = null, x, y, timer;
+    function cancel() {
+      id = null; clearTimeout(timer); gear.classList.remove('holding');
+    }
+    gear.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation();
+      if (id !== null) return;
+      id = e.pointerId; x = e.clientX; y = e.clientY;
+      gear.classList.add('holding');
+      timer = setTimeout(() => { cancel(); open(); }, 1500);
+    });
+    // Touch capture can keep delivering moves to the gear well outside it.
+    gear.addEventListener('pointermove', e => {
+      if (e.pointerId !== id) return;
+      const r = gear.getBoundingClientRect();
+      if (Math.hypot(e.clientX - x, e.clientY - y) > 20 ||
+          e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) cancel();
+    });
+    for (const type of ['pointerup', 'pointerleave', 'pointercancel', 'lostpointercapture'])
+      gear.addEventListener(type, e => { if (e.pointerId === id) cancel(); });
+    addEventListener('blur', cancel);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); });
+  }
 
   // ---------- Game hook ----------
   let hook = null, sentV = 1, soundOn = true;
@@ -162,11 +193,7 @@
     };
     night.addEventListener('pointerdown', e => { if (e.target.closest('.kg-gear')) return; e.preventDefault(); e.stopPropagation(); wakeAudio(); spark(e, true); });
     night.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') { e.stopPropagation(); if (!e.target.closest('.kg-gear')) spark(e, false); } });
-    // the same press-and-hold as every game's gear
-    let holdT = null;
-    const endHold = () => { gear.classList.remove('holding'); clearTimeout(holdT); };
-    gear.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); gear.classList.add('holding'); clearTimeout(holdT); holdT = setTimeout(() => { endHold(); openMini(); }, 1500); });
-    gear.addEventListener('pointerup', endHold); gear.addEventListener('pointerleave', endHold); gear.addEventListener('pointercancel', endHold);
+    holdGear(gear, openMini);
     night.offsetWidth;
   }
   function openMini() {
@@ -266,7 +293,8 @@
   function mountPanel(box) {
     if (!box || box.dataset.kgMounted) return;
     box.dataset.kgMounted = '1'; box.classList.add('kg-sec'); panels.add(box);
-    box.innerHTML = `<div class="kg-label">Who's playing?</div>
+    box.innerHTML = `<p class="kg-warning" role="status" hidden>Settings can't be saved on this device. They'll reset when you leave this page.</p>
+      <div class="kg-label">Who's playing?</div>
       <div class="kg-chips kg-who"><button type="button" class="kg-btn" data-who="little">🧸 Little (1–2)</button><button type="button" class="kg-btn" data-who="big">🚀 Big kid (3–5)</button></div>
       <div class="kg-label">Sound in every game</div>
       <div class="kg-chips kg-sound"><button type="button" class="kg-btn" data-sound="on">🔊 On</button><button type="button" class="kg-btn" data-sound="off">🔇 Off</button></div>
@@ -293,6 +321,7 @@
   function syncPanels() {
     for (const box of panels) {
       if (!box.isConnected) { panels.delete(box); continue; }
+      box.querySelector('.kg-warning').hidden = !saveFailed;
       box.querySelectorAll('[data-lim]').forEach(b => b.classList.toggle('on', +b.dataset.lim === st.limit));
       box.querySelectorAll('[data-show]').forEach(b => b.classList.toggle('on', b.dataset.show === st.show));
       box.querySelectorAll('[data-who]').forEach(b => b.classList.toggle('on', b.dataset.who === who));
@@ -311,7 +340,7 @@
     w = w === 'little' ? 'little' : 'big';
     if (w === who) return;
     who = w;
-    try { localStorage.setItem(WHO_KEY, JSON.stringify({ who })); } catch (e) {}
+    write(WHO_KEY, { who });
     syncPanels(); dispatchEvent(new CustomEvent('kidswho', { detail: who }));
   }
   addEventListener('storage', e => { if (e.key === WHO_KEY) { const w = readWho(); if (w !== who) { who = w; syncPanels(); dispatchEvent(new CustomEvent('kidswho', { detail: who })); } } });
@@ -324,7 +353,7 @@
     on = !!on;
     if (on === soundOn) return;
     soundOn = on;
-    try { localStorage.setItem(SOUND_KEY, JSON.stringify({ on })); } catch (e) {}
+    write(SOUND_KEY, { on });
     applySound();
   }
   addEventListener('storage', e => { if (e.key === SOUND_KEY) { const on = readSound(); if (on !== soundOn) { soundOn = on; applySound(); } } });
@@ -347,7 +376,7 @@
     document.querySelectorAll('[data-kg-panel]').forEach(mountPanel);
     setInterval(tick, TICK);
   }
-  window.KidsGrownup = { register, mountPanel, who: () => who, sound: () => soundOn };
+  window.KidsGrownup = { register, mountPanel, holdGear, who: () => who, sound: () => soundOn };
   if (DEBUG) window.__grownup = () => ({ limit: st.limit, show: st.show, remainingMs: st.remainingMs, lastTick: st.lastTick, state: st.state,
     windProgress: windP(), windMs: windMs(), who, sound: soundOn, volume: sentV, minutesLeft: minutesLeft(), fast: FAST, hook: !!hook, night: nightOn, lullaby: lulling });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

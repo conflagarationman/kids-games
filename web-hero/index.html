@@ -50,6 +50,7 @@
 <div id="panel">
   <div class="card">
     <h2>Grown-up settings</h2>
+    <p id="whoLine"></p>
     <p>Pull back anywhere to aim, like a slingshot, and let go to shoot a web ball. Or tap a truck or crate and a sticky web zips out and yanks it off (or throws a ball there, if you pick that below). Tap empty sky to throw a web ball right there. Knock over every truck and car to clear the level. Press and hold the ⚙️ to get back here.</p>
     <div class="label">Level size</div>
     <div class="modes">
@@ -85,9 +86,20 @@
 
   // ---------- Settings (only settings are saved) ----------
   const KEY = 'webHero.kids.v1';
-  let settings = { diff: 'easy', dots: true, sound: true, tap: 'yank' };
-  try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) {}
-  const saveSettings = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) {} };
+  const DEFAULTS = {
+    little: { diff: 'easy', dots: true, sound: true, tap: 'yank' },
+    big: { diff: 'easy', dots: true, sound: true, tap: 'yank' },
+  };
+  const all = { little: { ...DEFAULTS.little }, big: { ...DEFAULTS.big } };
+  const saveSettings = () => { try { localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) {} };
+  try {
+    const old = JSON.parse(localStorage.getItem(KEY));
+    if (old && typeof old === 'object') {
+      if (old.little || old.big) { Object.assign(all.little, old.little); Object.assign(all.big, old.big); }
+      else { Object.assign(all.big, old); saveSettings(); } // the old shared choices become Big kid's
+    }
+  } catch (e) {}
+  let who = KidsGrownup.who(), settings = all[who];
 
   // ---------- Audio: everything is made right here, no sound files ----------
   let actx = null, master = null, noiseBuf = null;
@@ -180,12 +192,17 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   const pick = a => a[(Math.random() * a.length) | 0];
 
-  function layout() {
+  function layout(refit) {
     const sab = inset('--sab'), sal = inset('--sal');
     // wide screens size by height; tall screens would leave a tiny world under a huge sky, so they size by width
     u = Math.max(Math.min(W, H * 1.5) / 14, Math.min(W / 10, H / 16));
+    const speed = u * 16; // keep full throws in reach even if a tall tower has to shrink
+    if (refit) {
+      const room = H - sab - Math.max(38, u * 1.5) - inset('--sat') - 8;
+      u = Math.min(u, plan.unit * W / plan.width, room / (plan.height + 2.8));
+    }
     G = u * 13;            // floaty gravity (px/s^2)
-    VMAX = u * 16;         // launch speed at full pull (px/s)
+    VMAX = speed;          // launch speed at full pull (px/s)
     CAP = u * 3.5;         // pull distance for full power
     groundY = H - (Math.max(38, u * 1.5) + sab);
     ledgeH = u * 1.0; ledgeTop = groundY - ledgeH;
@@ -282,7 +299,14 @@
   const groupH = g => g.bridge ? g.bridge.rows * (u * 1.6 + GAP) + u * 0.4 + GAP + Math.max(...g.bridge.vehs.map(e => veh(e).w * u * veh(e).r)) : g.layers.reduce((s, l) => s + layerH(l), 0);
   const groupW = g => g.bridge ? u * 5.6 : Math.max(...g.layers.map(l => l.t === 'crates' ? l.n * u * 1.6 : l.t === 'girder' ? l.w : veh(l.v).w * u));
 
-  function instantiate(groups) {
+  let plan;
+  function instantiate(groups, previous = []) {
+    // Keep knocked vehicles in the counter only. Close up the gaps in stacked towers.
+    function skipped() {
+      const old = previous[vehicles.length];
+      if (!old || !old.plugin.knocked) return false;
+      vehicles.push(old); return true;
+    }
     for (const g of groups) {
       let y = groundY;
       if (g.bridge) {
@@ -291,14 +315,15 @@
         y -= br.rows * (u * 1.6 + GAP);
         addGirder(g.cx, y - u * 0.2, u * 5.6); y -= u * 0.4 + GAP;
         const [a, b] = br.vehs.map(veh);
-        addVehicle(g.cx - u * 0.1 - a.w * u / 2, y - a.w * u * a.r / 2, a);
-        addVehicle(g.cx + u * 0.1 + b.w * u / 2, y - b.w * u * b.r / 2, b);
+        if (!skipped()) addVehicle(g.cx - u * 0.1 - a.w * u / 2, y - a.w * u * a.r / 2, a);
+        if (!skipped()) addVehicle(g.cx + u * 0.1 + b.w * u / 2, y - b.w * u * b.r / 2, b);
         continue;
       }
       for (const l of g.layers) {
         if (l.t === 'crates') {
           for (let r = 0; r < l.rows; r++) for (let i = 0; i < l.n; i++) addCrate(g.cx + (i - (l.n - 1) / 2) * u * 1.6, y - u * 0.8 - r * (u * 1.6 + GAP));
         } else if (l.t === 'girder') addGirder(g.cx, y - u * 0.2, l.w);
+        else if (skipped()) continue;
         else { const v = veh(l.v); addVehicle(g.cx, y - v.w * u * v.r / 2, v); }
         y -= layerH(l);
       }
@@ -369,18 +394,37 @@
     for (let i = 0; i < 60; i++) Engine.update(engine, 1000 / 60);
     return dyn.every((b, i) => Math.hypot(b.position.x - start[i].x, b.position.y - start[i].y) < u * 0.25 && Math.abs(b.angle - start[i].a) < 0.1);
   }
+  function startWorld() {
+    for (const b of dyn) { Sleeping.set(b, true); if (b.plugin.vehicle) b.plugin.start = { x: b.position.x, y: b.position.y }; }
+    live = true; lastAct = performance.now();
+  }
   function buildLevel() {
+    const oldUnit = u;
+    layout(false);
+    if (plan && oldUnit !== u) renderBg();
     live = false; clearTimer = 0; particles.length = 0;
-    let ok = false;
+    let groups, ok = false;
     for (let attempt = 0; attempt < 10 && !ok; attempt++) {
       makeWorld();
-      instantiate(level <= 3 ? tutorial(level) : generate(level, settings.diff, attempt));
+      groups = level <= 3 ? tutorial(level) : generate(level, settings.diff, attempt);
+      instantiate(groups);
       ok = settled();
       if (level <= 3) break;
     }
-    if (!ok) { makeWorld(); instantiate(tutorial(1)); settled(); }
-    for (const b of dyn) { Sleeping.set(b, true); if (b.plugin.vehicle) b.plugin.start = { x: b.position.x, y: b.position.y }; }
-    live = true; lastAct = performance.now();
+    if (!ok) { makeWorld(); groups = tutorial(1); instantiate(groups); settled(); }
+    // Generating again at another aspect ratio can change the number of targets.
+    plan = { groups, width: W, unit: u, height: Math.max(...groups.map(groupH)) / u };
+    startWorld();
+  }
+  function refitLevel() {
+    const previous = vehicles;
+    live = false; particles.length = 0;
+    layout(true);
+    const groups = plan.groups.map(g => ({
+      ...g, cx: g.cx * W / plan.width,
+      layers: g.layers && g.layers.map(l => l.t === 'girder' ? { ...l, w: l.w * u / plan.unit } : l),
+    }));
+    makeWorld(); instantiate(groups, previous); settled(); startWorld();
   }
 
   // ---------- Hitting things ----------
@@ -577,10 +621,12 @@
   function resize() {
     dpr = Math.min(devicePixelRatio || 1, 2);
     const nw = innerWidth, nh = innerHeight;
-    if (nw === builtW && nh === builtH) return;
+    if (nw === builtW && Math.abs(nh - builtH) < 40) return;
     W = builtW = nw; H = builtH = nh;
     cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    layout(); renderBg(); aim = null; buildLevel();
+    aim = null;
+    if (plan) refitLevel(); else buildLevel();
+    renderBg();
   }
   addEventListener('resize', resize);
 
@@ -938,14 +984,19 @@
 
   // ---------- Grown-up panel (press & hold 1.5s) ----------
   const pb = document.getElementById('parentBtn'), panel = document.getElementById('panel');
-  let holdTimer = null;
-  const startHold = e => { e.preventDefault(); pb.classList.add('holding'); clearTimeout(holdTimer); holdTimer = setTimeout(openPanel, 1500); };
-  const endHold = () => { pb.classList.remove('holding'); clearTimeout(holdTimer); };
-  pb.addEventListener('pointerdown', startHold);
-  pb.addEventListener('pointerup', endHold); pb.addEventListener('pointerleave', endHold); pb.addEventListener('pointercancel', endHold);
+  if (window.KidsGrownup && KidsGrownup.holdGear) KidsGrownup.holdGear(pb, openPanel);
 
-  function openPanel() { endHold(); aim = null; syncPanel(); panel.classList.add('open'); }
+  function openPanel() { aim = null; syncPanel(); panel.classList.add('open'); }
+  function applyWho(w) {
+    if (w === who) return;
+    const changed = settings.diff !== all[w].diff;
+    who = w; settings = all[w]; aim = null;
+    if (changed && level > 3) buildLevel();
+    syncPanel();
+  }
+  addEventListener('kidswho', e => applyWho(e.detail));
   function syncPanel() {
+    document.getElementById('whoLine').textContent = who === 'little' ? '🧸 Little settings' : '🚀 Big kid settings';
     document.querySelectorAll('[data-diff]').forEach(b => b.classList.toggle('on', b.dataset.diff === settings.diff));
     document.querySelectorAll('[data-tap]').forEach(b => b.classList.toggle('on', b.dataset.tap === settings.tap));
     document.getElementById('tDots').classList.toggle('off', !settings.dots);
