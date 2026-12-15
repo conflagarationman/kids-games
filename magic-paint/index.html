@@ -224,7 +224,7 @@
   }
   addEventListener('resize', resize);
   let fitSrc = null; // { img, box }: the painting as it was before a run of resizes, dropped as soon as it changes
-  function dropFit() { if (fitSrc) { fitSrc.img.width = 0; fitSrc = null; } }
+  function dropFit() { if (fitSrc) { if (fitSrc.img.close) fitSrc.img.close(); else fitSrc.img.width = 0; fitSrc = null; } }
   function inked() { dirty = true; dropFit(); }
   const unit = () => Math.min(W, H);
 
@@ -695,16 +695,26 @@
     const key = settings.page, e = saved.get(key);
     if (!e) return;
     const visit = visits; restoring = key;
-    Promise.all(e.blobs).then(bs => Promise.all(bs.map(b => createImageBitmap(b)))).then(bmps => {
+    let boxes = [];
+    Promise.all(e.blobs).then(bs => {
+      // an encode that failed (null) is skipped, with its box, so the other layers still come back
+      const ok = bs.map((b, i) => [b, e.layerBoxes[i]]).filter(([b]) => b);
+      boxes = ok.map(([, box]) => box);
+      return Promise.all(ok.map(([b]) => createImageBitmap(b)));
+    }).then(bmps => {
       // the kid moved on to another page meanwhile: leave the snapshot saved for next time
       if (visit !== visits) { bmps.forEach(b => b.close()); return; }
       if (saved.get(key) !== e) { bmps.forEach(b => b.close()); return; } // cleared meanwhile
       restoring = null;
       // Draw underneath any new paint, using the current box even if resized during decode.
+      const ink0 = !dirty;
       pctx.save(); pctx.setTransform(1, 0, 0, 1, 0, 0); pctx.globalCompositeOperation = 'destination-over';
-      for (let i = bmps.length - 1; i >= 0; i--) { drawPainting(bmps[i], e.layerBoxes[i]); bmps[i].close(); }
+      for (let i = bmps.length - 1; i >= 0; i--) drawPainting(bmps[i], boxes[i]);
       pctx.restore();
-      dropFit(); // the restored layers are part of the picture now
+      dropFit();
+      // a single untouched layer stays the source for rotations, so reopening in landscape and turning back doesn't shrink it
+      if (ink0 && bmps.length === 1) fitSrc = { img: bmps[0], box: boxes[0] };
+      else bmps.forEach(b => b.close());
       if (bmps.length) { blank = false; wake(); }
     }).catch(() => {}); // keep the original layers for a retry on the next visit
   }

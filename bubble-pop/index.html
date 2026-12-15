@@ -534,6 +534,7 @@
     closeBook(); flies.length = 0; resetSky(); bookBtn.hidden = !settings.book;
     reveals.length = 0; particles.length = 0; confetti.length = 0;
     buildSprites(true); // bubble size and content may differ
+    target = null; // the old mode's target mustn't seed the new sky
     resetLevel(true);
     lv.level = 1; lv.stars = 0; found = 0; syncPanel();
   }
