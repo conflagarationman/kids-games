@@ -119,20 +119,20 @@
   }
 
   // ---------- Voice: the device's own reader, slow and warm ----------
-  // speechSynthesis runs on the device: nothing is sent anywhere, and it works offline.
+  // Only use an installed English voice. The browser default can be a network service.
   let voice = null;
   function pickVoice() {
-    const vs = speechSynthesis.getVoices().filter(v => /^en(-|_)/i.test(v.lang));
+    const vs = speechSynthesis.getVoices().filter(v => v.localService === true && /^en($|[-_])/i.test(v.lang));
     voice = vs.find(v => /Samantha|Karen|Moira|Ava|Allison|Google US English/i.test(v.name)) || vs.find(v => /en-US/i.test(v.lang)) || vs[0] || null;
   }
-  if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  if (window.speechSynthesis && window.SpeechSynthesisUtterance) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
   function utter(text, rate) {
     const u = new SpeechSynthesisUtterance(text);
-    if (voice) u.voice = voice;
+    u.voice = voice;
     u.rate = rate; u.pitch = 1.05;
     return u;
   }
-  function stopVoice() { if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+  function stopVoice() { if (window.speechSynthesis) speechSynthesis.cancel(); }
 
   // ---------- Listen: read the whole verse, words light up as they're spoken ----------
   // Word boundary events drive the highlight when the voice sends them; otherwise a timer estimates it.
@@ -142,7 +142,7 @@
   function listen() {
     stopAll(); clear(); mode = 'listen'; listenBtn.classList.add('on'); hint.textContent = 'Listen…';
     const rate = 0.8;
-    if (!('speechSynthesis' in window)) { timedRead(rate); return; }
+    if (!voice) { timedRead(rate); return; }
     const u = utter(spoken + '. ' + verse.say + '.', rate);
     gotBoundary = false;
     u.onboundary = e => {
@@ -179,7 +179,7 @@
   function step() {
     const w = words[next]; if (!w) return;
     w.el.classList.remove('next'); light(next); chime(next);
-    if ('speechSynthesis' in window) { speechSynthesis.cancel(); speechSynthesis.speak(utter(w.text.replace(/[,.]/g, ''), 0.85)); }
+    if (voice) { speechSynthesis.cancel(); speechSynthesis.speak(utter(w.text.replace(/[,.]/g, ''), 0.85)); }
     next++;
     if (next < words.length) words[next].el.classList.add('next');
     else timers.push(setTimeout(finish, 700));
@@ -192,14 +192,14 @@
     document.querySelectorAll('.phrase').forEach(r => r.classList.add('lit'));
     hint.textContent = 'You did it! ' + verse.ref + ' ⭐';
     burst();
-    if ('speechSynthesis' in window) timers.push(setTimeout(() => speechSynthesis.speak(utter('Yay! ' + verse.say + '!', 0.9)), 400));
+    timers.push(setTimeout(() => { if (voice) speechSynthesis.speak(utter('Yay! ' + verse.say + '!', 0.9)); }, 400));
   }
 
   // ---------- Sound: a soft chime per tapped word (pentatonic, so any run sounds nice) ----------
   let actx = null;
   function audio() {
     if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); }
-    if (actx && actx.state === 'suspended') actx.resume();
+    if (actx && actx.state !== 'running') actx.resume().catch(() => {});
     return actx;
   }
   const NOTES = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51];
@@ -242,7 +242,7 @@
     if (e.target.closest('.big')) return;
     audio();
     if (mode === 'turn') step();
-    else if (mode === 'idle') { const w = e.target.closest('.w'); if (w && 'speechSynthesis' in window) { speechSynthesis.cancel(); speechSynthesis.speak(utter(w.textContent.replace(/[,.]/g, ''), 0.85)); } }
+    else if (mode === 'idle') { const w = e.target.closest('.w'); if (w && voice) { speechSynthesis.cancel(); speechSynthesis.speak(utter(w.textContent.replace(/[,.]/g, ''), 0.85)); } }
   });
   addEventListener('contextmenu', e => e.preventDefault());
   document.addEventListener('gesturestart', e => e.preventDefault());

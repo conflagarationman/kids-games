@@ -64,7 +64,10 @@
   // ---------- Round ----------
   let cards = [], up = [], phase = 'deal', phaseT = 0, backT = 0, stars = 0, round = 0, backColor = BACKS[0], matches = 0;
   let lastAct = performance.now(), hintCard = null, lastKinds = [];
+  let matchCall = null;
+  const byEar = () => S().pairs === 'hear' && S().sound && kit.canSay();
   function deal() {
+    clearTimeout(matchCall);
     const n = clamp(S().cards | 0, 4, 12) & ~1;
     const pool = S().pairs === 'hear' ? LOUD : Object.keys(SAYS);
     // new animals each round where the pool allows it
@@ -75,7 +78,7 @@
     cards = shuffle(kinds.concat(kinds)).map((kind, i) => ({ kind, i, face: false, flip: 0, matched: false, pop: 0, wig: 0, glow: 0, born: -i * 0.06 }));
     up = []; backT = 0; matches = 0; hintCard = null;
     backColor = BACKS[round++ % BACKS.length];
-    if (S().peek && S().pairs !== 'hear') { cards.forEach(c => { c.face = true; }); phase = 'peek'; phaseT = 1.6 + n * 0.12; }
+    if (S().peek && !byEar()) { cards.forEach(c => { c.face = true; }); phase = 'peek'; phaseT = 1.6 + n * 0.12; }
     else { phase = 'deal'; phaseT = 0.4 + n * 0.06; }
     lastAct = performance.now();
     layout();
@@ -128,15 +131,19 @@
     if (phase === 'peek') { phaseT = Math.min(phaseT, 0.3); return; } // an eager tap ends the peek early
     if (phase !== 'play') return;
     const c = cardAt(p.x, p.y); if (!c) return;
+    clearTimeout(matchCall);
     if (c.matched) { c.pop = 1; kit.sfx.boop(); if (S().voice) kit.say(SAYS[c.kind]); return; }
-    if (c.face) { c.wig = 1; if (S().pairs === 'hear') kit.say(SAYS[c.kind]); return; }
+    if (c.face) { c.wig = 1; if (byEar()) kit.say(SAYS[c.kind]); return; }
     if (up.length === 2) turnBack(); // a new tap never waits on the last two
     c.face = true; up.push(c); flipSound();
-    if (S().pairs === 'hear') kit.say(SAYS[c.kind]);
+    if (byEar()) kit.say(SAYS[c.kind]);
     if (up.length === 2) {
       const [a, b] = up;
-      if (a.kind === b.kind) { up = []; setTimeout(() => matched(a, b), 280); }
-      else backT = FLIPBACK[S().flipBack] || 1.2;
+      if (a.kind === b.kind) {
+        up = []; setTimeout(() => matched(a, b), 280);
+        // Start the delay now so even a tap during the flip can cancel the call.
+        matchCall = setTimeout(() => { if (S().voice || byEar()) kit.say(SAYS[a.kind]); }, 430);
+      } else backT = FLIPBACK[S().flipBack] || 1.2;
     }
   }
   function turnBack() { up.forEach(c => { c.face = false; }); up = []; backT = 0; backSound(); }
@@ -145,7 +152,6 @@
     a.matched = b.matched = true; a.pop = b.pop = 1;
     matchSound(matches++);
     kit.burst(a.x, a.y, 14); kit.burst(b.x, b.y, 14);
-    if (S().voice || S().pairs === 'hear') setTimeout(() => kit.say(SAYS[a.kind]), 150);
     if (cards.every(c => c.matched)) { phase = 'win'; phaseT = 3.4; setTimeout(win, 450); }
   }
   function win() {
@@ -192,7 +198,7 @@
       g.fillStyle = '#fff'; rr(g, -cw / 2, -ch / 2, cw, ch, r); g.fill();
       g.lineWidth = Math.max(3, cw * 0.035);
       g.strokeStyle = c.matched ? '#f5c800' : 'rgba(43,45,92,.12)'; rr(g, -cw / 2, -ch / 2, cw, ch, r); g.stroke();
-      if (S().pairs === 'hear' && !c.matched) {
+      if (byEar() && !c.matched) {
         // match by ear: every face shows the same speaker, with ripples while it is up
         kit.drawSticker(g, 'speaker', 0, 0, cw * 0.42);
         g.strokeStyle = backColor; g.lineWidth = Math.max(2, cw * 0.02);

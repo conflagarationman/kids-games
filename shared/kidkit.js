@@ -14,7 +14,7 @@
 //   });
 //
 // kit gives back: W, H, dpr, unit(), inset() {t,b,l,r}, settings (current mode's object), who, all, save(), panelOpen(),
-// audio(), snd(), tone(), sweep(), noise(), midiFreq(), penta(), sfx.{pop, boop, sparkle, fanfare, wiggle}, say(text),
+// audio(), snd(), tone(), sweep(), noise(), midiFreq(), penta(), sfx.{pop, boop, sparkle, fanfare, wiggle}, canSay(), say(text),
 // sticker sprites: drawSticker(ctx, name, x, y, size, rot) for an animal face (ANIMALS) or shared/art picture (ART), pic(name) preloads,
 // celebration: confetti(n), burst(x, y, n, color), and helpers rnd, clamp, shuffle, pick, ROUND, EMOJI, BRIGHT, INK, DEBUG.
 (() => {
@@ -68,7 +68,7 @@
           const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
         } catch (e) {}
       }
-      if (actx && actx.state === 'suspended' && !asleep) actx.resume();
+      if (actx && actx.state !== 'running' && !asleep) actx.resume().catch(() => {});
       return actx;
     };
     kit.snd = () => kit.settings.sound !== false && !!actx && actx.state === 'running' && !asleep;
@@ -114,15 +114,16 @@
     // short spoken words (a reward, never narration over play); the game decides when, the shared sound switch can veto
     let voice = null;
     const chooseVoice = () => {
-      const vs = speechSynthesis.getVoices().filter(v => v.lang && v.lang.startsWith('en'));
+      const vs = speechSynthesis.getVoices().filter(v => v.localService === true && /^en($|[-_])/i.test(v.lang));
       voice = vs.find(v => /samantha|karen|female|zira|aria|jenny|google us english/i.test(v.name)) || vs[0] || null;
     };
-    if ('speechSynthesis' in window) { chooseVoice(); speechSynthesis.addEventListener('voiceschanged', chooseVoice); }
+    if (window.speechSynthesis && window.SpeechSynthesisUtterance) { chooseVoice(); speechSynthesis.addEventListener('voiceschanged', chooseVoice); }
+    kit.canSay = () => !!voice && vol > 0 && !asleep && (!window.KidsGrownup || KidsGrownup.sound());
     kit.say = text => {
-      if (asleep || !('speechSynthesis' in window) || (window.KidsGrownup && !KidsGrownup.sound())) return;
+      if (!kit.canSay()) return;
       speechSynthesis.cancel(); // always the newest thing, never a backlog
       const u = new SpeechSynthesisUtterance(text);
-      if (voice) u.voice = voice;
+      u.voice = voice;
       u.rate = 0.9; u.pitch = 1.3; u.volume = vol;
       speechSynthesis.speak(u);
     };

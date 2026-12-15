@@ -191,7 +191,7 @@
 
   // ---------- Lullaby: a music-box tune of a few bars, quiet, then silence ----------
   function wakeAudio() {
-    try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) { ac = null; return false; }
+    try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume().catch(() => {}); } catch (e) { ac = null; return false; }
     if (!outG) {
       outG = ac.createGain(); outG.gain.value = 1;
       const lim = ac.createDynamicsCompressor();

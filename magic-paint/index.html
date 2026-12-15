@@ -201,6 +201,7 @@
   const paint = document.createElement('canvas'), pctx = paint.getContext('2d');
   let W = 0, H = 0, dpr = 1;
   function resize() {
+    strokes.clear();
     bakeAll();
     const oldBox = pixelBox(page, dpr);
     dpr = Math.min(devicePixelRatio || 1, 2);
@@ -243,7 +244,7 @@
         master.connect(lim); lim.connect(actx.destination);
       } catch (e) {}
     }
-    if (actx && actx.state === 'suspended' && !asleep) actx.resume();
+    if (actx && actx.state !== 'running' && !asleep) actx.resume().catch(() => {});
     return actx;
   }
   // Major pentatonic, so any wiggle of paint sounds like a little tune
@@ -801,6 +802,7 @@
     const t = actx.currentTime; [0, 2, 4].forEach((n, i) => tone(NOTES[n + 1], t + i * 0.06, 0.3, 'triangle', 0.1));
   }
   function clearPaint() {
+    strokes.clear(); // Clear and page changes both end every finger's stroke
     pctx.save(); pctx.setTransform(1, 0, 0, 1, 0, 0); pctx.clearRect(0, 0, paint.width, paint.height); pctx.restore();
     stamps.length = 0; fills.length = 0; dirty = false; dropFit(); wake();
   }
@@ -943,7 +945,7 @@
   pb.addEventListener('pointerdown', startHold);
   pb.addEventListener('pointerup', endHold); pb.addEventListener('pointerleave', endHold); pb.addEventListener('pointercancel', endHold);
 
-  function openPanel() { endHold(); syncPanel(); panel.classList.add('open'); }
+  function openPanel() { endHold(); strokes.clear(); syncPanel(); panel.classList.add('open'); }
   function syncPanel() {
     for (const k of ['brush', 'stamps', 'paper', 'palette', 'size', 'page'])
       document.querySelectorAll(`#panel [data-${k}]`).forEach(b => b.classList.toggle('on', b.dataset[k] === settings[k]));
