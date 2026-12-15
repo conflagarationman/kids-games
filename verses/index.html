@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Bible Verses</title>
 <meta name="theme-color" content="#ffd9a8">
+<link rel="stylesheet" href="../shared/grownup.css">
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: #2b2d5c; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
@@ -23,20 +24,27 @@
   .big.on { transform: scale(1.12); box-shadow: 0 0 0 5px #2b2d5c, 0 4px 14px rgba(43,45,92,.25); }
 
   /* the verse: one row per phrase, a picture then word chips that light up */
-  #verse { flex: 1; width: min(100%, 1100px); display: flex; flex-direction: column; justify-content: center; gap: clamp(6px, 1.6vmin, 14px); padding: 10px 0; }
+  #verse { flex: 1; min-height: 0; width: min(100%, 1100px); display: flex; flex-direction: column; justify-content: center; gap: clamp(6px, 1.6vmin, 14px); padding: 10px 0; }
+  #verse.fitting { justify-content: flex-start; align-content: start; }
   .phrase { display: flex; align-items: flex-start; gap: clamp(6px, 1.4vmin, 12px); }
   /* words wrap under each other, not under the picture; one line per phrase when the text can stay big */
   .ws { display: flex; flex-wrap: wrap; gap: clamp(6px, 1.4vmin, 12px); }
   #verse.one .ws { flex-wrap: nowrap; }
   .pic { font-size: var(--fs); line-height: 1.35; width: calc(var(--fs) * 1.35); text-align: center; flex: none; transition: transform .3s; filter: saturate(.55) opacity(.6); }
   .phrase.lit .pic { filter: none; transform: scale(1.15); }
-  .w { font-family: "Arial Rounded MT Bold", "Trebuchet MS", sans-serif; font-weight: 900; font-size: var(--fs); line-height: 1.15; padding: .08em .28em; border-radius: .35em;
+  .w { min-width: 44px; min-height: 44px; display: grid; place-items: center; font-family: "Arial Rounded MT Bold", "Trebuchet MS", sans-serif; font-weight: 900; font-size: var(--fs); line-height: 1.15; padding: .08em .28em; border-radius: .35em;
     color: rgba(43,45,92,.38); background: rgba(255,255,255,.45); transition: color .2s, background .2s, transform .2s; }
   .w.lit { color: #fff; background: var(--c); transform: translateY(-2px); box-shadow: 0 3px 8px rgba(43,45,92,.2); }
   .w.now { transform: scale(1.12) translateY(-3px); }
   .w.next { color: #2b2d5c; background: #fff; box-shadow: 0 0 0 4px #ffd23f; animation: bob 1s ease-in-out infinite; }
   @keyframes bob { 50% { transform: translateY(-4px); } }
 
+  /* Short screens need two columns to keep the word targets finger-sized. */
+  @media (max-height: 520px) and (orientation: landscape) {
+    #verse { display: grid; grid-template-columns: repeat(2, 1fr); align-content: center; }
+    .phrase { align-items: center; }
+  }
+  .kg-ring { right: calc(12px + env(safe-area-inset-right)); }
   #hint { min-height: 1.4em; font-weight: 800; font-size: clamp(14px, 2.6vmin, 20px); opacity: .7; text-align: center; }
   #credit { font-size: 10px; line-height: 1.3; opacity: .55; text-align: center; max-width: 640px; margin-top: 4px; }
   #confetti { position: fixed; inset: 0; pointer-events: none; }
@@ -55,6 +63,7 @@
 </div>
 <canvas id="confetti"></canvas>
 
+<script src="../shared/grownup.js"></script>
 <script>
 (() => {
   // ---------- Verses (add more here later) ----------
@@ -103,10 +112,9 @@
     return lo;
   }
   function fit() {
-    verseEl.classList.add('one');
-    if (fitSize() >= 28) return;
-    verseEl.classList.remove('one');
-    fitSize();
+    verseEl.classList.add('one', 'fitting');
+    if (fitSize() < 28) { verseEl.classList.remove('one'); fitSize(); }
+    verseEl.classList.remove('fitting');
   }
   addEventListener('resize', fit); fit();
 
@@ -205,9 +213,16 @@
   }
 
   // ---------- Sound: a soft chime per tapped word (pentatonic, so any run sounds nice) ----------
-  let actx = null;
+  let actx = null, master = null, vol = 1, asleep = false;
   function audio() {
-    if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); }
+    if (asleep) return;
+    if (!actx) {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      actx = new AC(); master = actx.createGain(); master.gain.value = vol;
+      const lim = actx.createDynamicsCompressor();
+      lim.threshold.value = -12; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.25;
+      master.connect(lim).connect(actx.destination);
+    }
     if (actx && actx.state !== 'running') actx.resume().catch(() => {});
     return actx;
   }
@@ -217,7 +232,7 @@
     const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
     o.type = 'triangle'; o.frequency.value = NOTES[i % NOTES.length];
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.08, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
-    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.55);
+    o.connect(g).connect(master); o.start(t); o.stop(t + 0.55);
   }
 
   // ---------- Confetti ----------
@@ -256,6 +271,16 @@
   addEventListener('contextmenu', e => e.preventDefault());
   document.addEventListener('gesturestart', e => e.preventDefault());
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopAll(); });
+
+  // The shared sound switch controls chimes. Reading aloud is the activity itself.
+  if (window.KidsGrownup) KidsGrownup.register({
+    setVolume(v) { vol = v; asleep = false; if (master) master.gain.setTargetAtTime(v, actx.currentTime, 0.3); },
+    pause() {
+      asleep = true; stopAll();
+      cancelAnimationFrame(raf); bits = []; cx.clearRect(0, 0, cv.width, cv.height);
+      if (actx) actx.suspend();
+    },
+  });
 })();
 </script>
 </body>

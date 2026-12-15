@@ -104,8 +104,19 @@
   try {
     const old = JSON.parse(localStorage.getItem(KEY));
     if (old && typeof old === 'object') {
-      if (old.little || old.big) { Object.assign(all.little, old.little); Object.assign(all.big, old.big); }
-      else { Object.assign(all.big, old); saveSettings(); } // the old shared choices become Big kid's
+      const flat = !old.little && !old.big;
+      for (const [w, opts] of Object.entries(all)) {
+        const saved = flat && w === 'big' ? old : old[w];
+        if (!saved) continue;
+        for (const k of ['beat', 'labels', 'song', 'range']) {
+          const choices = [...document.querySelectorAll('[data-' + k + ']')].map(b => b.dataset[k]);
+          if (choices.some(v => (typeof opts[k] === 'number' ? +v : v) === saved[k])) opts[k] = saved[k];
+        }
+        if (saved.range === 0) opts.range = 0; // auto
+        if (typeof saved.sound === 'boolean') opts.sound = saved.sound;
+        if (['piano', 'bells', 'guitar', 'horn'].includes(saved.voice)) opts.voice = saved.voice;
+      }
+      if (flat) saveSettings(); // the old shared choices become Big kid's
     }
   } catch (e) {}
   let who = KidsGrownup.who(), settings = all[who];
@@ -439,12 +450,13 @@
   function startRec() { stopPlay(); rec = { t0: clock(), events: [] }; blip('bells', 72, 120); }
   function stopRec(quiet) {
     if (!rec) return;
+    for (const f of fingers.values()) if (f.ev) f.ev.dur = Math.max(0.08, clock() - rec.t0 - f.ev.t); // keys still held keep their real length
     if (rec.events.length) { take = rec.events; saveTake(); }
     rec = null; if (!quiet) blip('bells', 67, 120);
   }
   function startPlay() {
-    if (!take || !audio()) return;
     stopRec();
+    if (!take || !audio()) return;
     playing = { timers: [], voices: new Set() };
     const P = playing, end = Math.max(...take.map(e => e.t + (e.dur || 0.2)));
     for (const ev of take) P.timers.push(setTimeout(() => {

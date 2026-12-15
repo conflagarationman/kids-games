@@ -18,6 +18,7 @@
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   body { background: #fff6e9; transition: background .4s; }
   body.night { background: radial-gradient(circle at 50% 30%, #2a2f6b 0%, #14163a 70%); }
+  :root { --sat: env(safe-area-inset-top); --sab: env(safe-area-inset-bottom); --sal: env(safe-area-inset-left); --sar: env(safe-area-inset-right); }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
 
   /* Parent button: small, faded, needs a long press so little fingers don't open it */
@@ -27,7 +28,7 @@
   @keyframes fill { to { clip-path: inset(0 0 0 0); } }
 
   /* Kid color buttons along the top, away from the bottom edge where wrists rest */
-  #palette { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); display: flex; gap: 8px; z-index: 2; }
+  #palette { position: fixed; top: calc(10px + var(--sat)); left: calc(10px + var(--sal)); display: flex; gap: 8px; z-index: 2; }
   #palette.hidden { display: none; }
   /* a row across the top when wide, a column down the left when tall, so buttons stay finger-sized */
   #palette button { --s: min(64px, calc((100vw - 130px) / 8)); width: var(--s); height: var(--s); border-radius: 50%; border: 4px solid #fff; padding: 0; box-shadow: 0 3px 10px rgba(43,45,92,.25); transition: transform .15s; touch-action: none; }
@@ -36,7 +37,7 @@
   #palette button.page img, #pages button img { width: 70%; height: 70%; object-fit: contain; display: block; margin: auto; pointer-events: none; }
   #palette button.page { background: #fff; font-size: calc(var(--s) * 0.5); line-height: 1; border-color: #ffd23f; }
   /* big screens: every coloring page as a picture tile down the right side */
-  #pages { position: fixed; right: calc(10px + env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); display: none; grid-template-columns: repeat(2, auto); gap: 8px; z-index: 2; }
+  #pages { position: fixed; right: calc(10px + var(--sar)); top: 50%; transform: translateY(-50%); display: none; grid-template-columns: repeat(2, auto); gap: 8px; z-index: 2; }
   #pages.show { display: grid; } /* two columns since the strip grew to 14 pages */
   #pages button { --s: min(72px, calc((100vh - 120px) / 7 - 8px)); width: var(--s); height: var(--s); border-radius: 16px; border: 4px solid #fff; padding: 0; background: #fff center / 88% no-repeat; font-size: calc(var(--s) * 0.5); line-height: 1; box-shadow: 0 3px 10px rgba(43,45,92,.25); transition: transform .15s; touch-action: none; }
   #pages button.on { transform: scale(1.12); box-shadow: 0 0 0 4px #2b2d5c, 0 3px 10px rgba(43,45,92,.25); }
@@ -218,6 +219,7 @@
     const oldBox = pixelBox(page, dpr);
     dpr = Math.min(devicePixelRatio || 1, 2);
     W = innerWidth; H = innerHeight;
+    syncPages(); // measure the strip for this viewport
     for (const sp of stickers.values()) sp.c.width = 0; // size buckets change with the screen
     stickers.clear(); stickerBytes = 0;
     // keep the picture when the screen rotates or resizes. Redraw from the copy taken before the first resize
@@ -547,11 +549,14 @@
   let page = null, wall = null, lineW = 0; // page: { name, cx, cy, S }; wall: 1 where a line is; lineW in device px
   let labels = null, boxes = null, runs = null, runAt = null; // labels: region id per pixel (0 on a line); boxes: x0,y0,x1,y1 per id; runs: x,y,len of each horizontal span, runAt[id] where a region's start. labels null = too many regions, flood fill instead
   const fills = [];
+  const inset = name => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
   function pageBox() {
-    // keep clear of the kid color buttons: a column on the left when tall, a row on top when wide, plus the picture strip
-    const showPal = settings.palette !== 'hide', portrait = H > W;
-    const padL = portrait && showPal ? 84 : 16, padT = !portrait && showPal ? 84 : 20, padR = bigStrip() ? 184 : 16;
-    const aw = W - padL - padR, ah = H - padT - 28;
+    const colors = palette.getBoundingClientRect(), strip = pagesEl.getBoundingClientRect();
+    const column = getComputedStyle(palette).flexDirection === 'column';
+    const padL = column && colors.width ? colors.right + 14 : inset('--sal') + 16;
+    const padT = !column && colors.height ? colors.bottom + 14 : inset('--sat') + 20;
+    const right = strip.width ? strip.left - 16 : W - inset('--sar') - 16;
+    const aw = right - padL, ah = H - inset('--sab') - 28 - padT;
     return { cx: padL + aw / 2, cy: padT + ah / 2, S: Math.min(aw, ah) * 0.45 };
   }
   // strokes a page into g, which is already scaled to the -1..1 box
@@ -707,7 +712,7 @@
   }
   function leavePage() { snapshot(true); }
   function persistCurrent() { snapshot(false); }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) persistCurrent(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { strokes.clear(); persistCurrent(); } });
   addEventListener('pagehide', persistCurrent);
   async function decodeLayer(blob) {
     if (window.createImageBitmap) {
@@ -880,7 +885,8 @@
       else { s.painting = true; paintSegment(s, s.x0 + 0.1, s.y0); }
     }
   };
-  addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
+  addEventListener('pointerup', lift); addEventListener('pointercancel', lift); cv.addEventListener('lostpointercapture', lift); // a lost touch ends its stroke, never stamps
+  addEventListener('blur', () => strokes.clear());
   addEventListener('contextmenu', e => e.preventDefault());
   document.addEventListener('gesturestart', e => e.preventDefault()); // iOS pinch zoom
 
@@ -959,10 +965,10 @@
   let running = true, sleptAt = 0, wakeTimer = 0;
   // a hint finger loops forever once it shows, so that counts as moving
   const busy = () => strokes.size || sparks.length || stamps.length || fills.length || (blank && idle > 2);
-  function sleep() {
+  function sleep(covered) {
     running = false; sleptAt = performance.now();
     // on a page nobody has touched yet the hint is due in a moment: wake just in time for it
-    if (blank && idle <= 2) wakeTimer = setTimeout(wake, (2 - idle) * 1000 + 30);
+    if (!covered && blank && idle <= 2) wakeTimer = setTimeout(wake, (2 - idle) * 1000 + 30);
   }
   function wake() {
     clearTimeout(wakeTimer);
@@ -974,6 +980,7 @@
   function loop(t) {
     // a frame queued before wake() can carry an older timestamp than `last`, so dt must not go negative
     const dt = Math.max(0, Math.min(0.05, (t - last) / 1000)); last = t;
+    if (asleep || panel.classList.contains('open')) { draw(); sleep(true); return; }
     update(dt); draw();
     if (busy()) requestAnimationFrame(loop); else sleep();
   }
@@ -1002,7 +1009,7 @@
     document.getElementById('tSound').classList.toggle('off', !settings.sound);
   }
   for (const k of ['brush', 'stamps', 'paper', 'palette', 'size'])
-    document.querySelectorAll(`#panel [data-${k}]`).forEach(b => b.onclick = () => { settings[k] = b.dataset[k]; saveSettings(); applyPaper(); syncPanel(); syncPalette(); if (k === 'paper') drawOutline(); if (k === 'stamps') loadStamps(); });
+    document.querySelectorAll(`#panel [data-${k}]`).forEach(b => b.onclick = () => { settings[k] = b.dataset[k]; saveSettings(); applyPaper(); syncPanel(); syncPalette(); if (k === 'palette' && page) resize(); if (k === 'paper') drawOutline(); if (k === 'stamps') loadStamps(); });
   document.querySelectorAll('#panel [data-bstyle]').forEach(b => b.onclick = () => { settings.brushStyle = b.dataset.bstyle; saveSettings(); syncPanel(); });
   document.querySelectorAll('#panel [data-page]').forEach(b => b.onclick = () => { setPage(b.dataset.page); syncPanel(); });
 
@@ -1050,7 +1057,6 @@
     palette.querySelector('.page').style.display = big ? 'none' : ''; // the strip replaces the cycle button
     pagesEl.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.page === settings.page));
   }
-  addEventListener('resize', syncPages);
   syncPalette();
   document.getElementById('tSound').onclick = () => { settings.sound = !settings.sound; saveSettings(); syncPanel(); };
   document.getElementById('tClear').onclick = () => { clearPaint(); drop(settings.page); restoring = null; whooshSound(); blank = true; idle = 0; }; // this page only
@@ -1076,7 +1082,7 @@
     if (document.fullscreenElement) document.exitFullscreen();
     else (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el);
   };
-  document.getElementById('done').onclick = () => { panel.classList.remove('open'); audio(); };
+  document.getElementById('done').onclick = () => { panel.classList.remove('open'); wake(); audio(); };
 
   // ?debug: a read-only look at what is held in memory
   if (/[?&]debug/.test(location.search)) window.__magicPaint = async () => {
@@ -1091,7 +1097,6 @@
   };
   resize();
   if (settings.page && PAGES[settings.page]) { page = { name: settings.page, ...pageBox() }; drawOutline(); }
-  syncPages();
   // bring back last visit's paintings: this page's returns now, the others wait in `saved` for restorePage()
   store.all().then(rows => {
     for (const r of rows || []) {
@@ -1103,7 +1108,7 @@
   }).catch(() => { loaded = true; });
   // The shared grown-up timer eases the sound down at bedtime and stops it at goodnight
   if (window.KidsGrownup) KidsGrownup.register({
-    setVolume(v) { vol = v; asleep = false; if (master) master.gain.setTargetAtTime(0.54 * v, actx.currentTime, 0.3); },
+    setVolume(v) { vol = v; if (asleep) wake(); asleep = false; if (master) master.gain.setTargetAtTime(0.54 * v, actx.currentTime, 0.3); },
     pause() { asleep = true; strokes.clear(); if (actx) actx.suspend(); },
   });
   // Only the panel headings use the web font (the canvas draws emoji), so just warm it up

@@ -65,6 +65,7 @@
   let cards = [], up = [], phase = 'deal', phaseT = 0, backT = 0, stars = 0, round = 0, backColor = BACKS[0], matches = 0;
   let lastAct = performance.now(), hintCard = null, lastKinds = [];
   let matchCall = null;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(matchCall); });
   // Sound matching is decided per round. A voice that loads late can still switch an untouched board to sounds,
   // but never once a card is up, and losing sound falls back to pictures straight away.
   let ear = false;

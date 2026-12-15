@@ -120,7 +120,7 @@
     if (window.speechSynthesis && window.SpeechSynthesisUtterance) { chooseVoice(); speechSynthesis.addEventListener('voiceschanged', chooseVoice); }
     kit.canSay = () => !!voice && vol > 0 && !asleep && (!window.KidsGrownup || KidsGrownup.sound());
     kit.say = text => {
-      if (!kit.canSay()) return;
+      if (document.hidden || !kit.canSay()) return;
       speechSynthesis.cancel(); // always the newest thing, never a backlog
       const u = new SpeechSynthesisUtterance(text);
       u.voice = voice;
@@ -141,6 +141,7 @@
     function resize() {
       const dpr = Math.min(devicePixelRatio || 1, 2), nw = innerWidth, nh = innerHeight;
       if (nw === builtW && nh === builtH && dpr === builtDpr) return;
+      redraw = true;
       builtW = kit.W = nw; builtH = kit.H = nh; builtDpr = kit.dpr = dpr;
       cv.width = Math.round(nw * dpr); cv.height = Math.round(nh * dpr);
       ins = { t: cssInset('--sat'), b: cssInset('--sab'), l: cssInset('--sal'), r: cssInset('--sar') };
@@ -245,7 +246,18 @@
       ptrs.delete(e.pointerId); p.cancelled = cancelled;
       o.up && o.up(p); // a broken drag (cancelled) still arrives here, so the game can do something sensible with it
     };
-    addEventListener('pointerup', end(false)); addEventListener('pointercancel', end(true));
+    const cancel = end(true);
+    addEventListener('pointerup', end(false)); addEventListener('pointercancel', cancel);
+    cv.addEventListener('lostpointercapture', cancel);
+    function cancelPointers() {
+      for (const pointerId of ptrs.keys()) cancel({ pointerId });
+    }
+    addEventListener('blur', cancelPointers);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) return;
+      cancelPointers();
+      if (window.speechSynthesis) speechSynthesis.cancel();
+    });
     addEventListener('contextmenu', e => e.preventDefault());
     document.addEventListener('gesturestart', e => e.preventDefault()); // iOS pinch zoom
     kit.isTap = p => p.moved < 12 && performance.now() - p.t0 < 600;
@@ -311,13 +323,16 @@
     kit.asleep = () => asleep;
 
     // ---------- Loop ----------
-    let last = performance.now();
+    let last = performance.now(), redraw = true;
     function loop(t) {
       const dt = Math.min(0.05, (t - last) / 1000); last = t;
-      if (!asleep && !kit.panelOpen()) { o.update && o.update(dt); updateFx(dt); }
-      ctx.setTransform(kit.dpr, 0, 0, kit.dpr, 0, 0);
-      o.draw && o.draw(ctx, t);
-      drawFx();
+      const playing = !asleep && !kit.panelOpen();
+      if (playing) { o.update && o.update(dt); updateFx(dt); }
+      if (playing || redraw) {
+        ctx.setTransform(kit.dpr, 0, 0, kit.dpr, 0, 0);
+        o.draw && o.draw(ctx, t);
+        drawFx(); redraw = false;
+      }
       requestAnimationFrame(loop);
     }
 
