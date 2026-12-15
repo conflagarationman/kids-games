@@ -65,9 +65,17 @@
   let cards = [], up = [], phase = 'deal', phaseT = 0, backT = 0, stars = 0, round = 0, backColor = BACKS[0], matches = 0;
   let lastAct = performance.now(), hintCard = null, lastKinds = [];
   let matchCall = null;
-  const byEar = () => S().pairs === 'hear' && S().sound && kit.canSay();
+  // Sound matching is decided per round. A voice that loads late can still switch an untouched board to sounds,
+  // but never once a card is up, and losing sound falls back to pictures straight away.
+  let ear = false;
+  const canSay = () => !!(kit.canSay && kit.canSay()); // a stale cached kit has no canSay: pictures
+  const earOK = () => S().pairs === 'hear' && S().sound && canSay();
+  function byEar() {
+    if (!ear && !matches && !up.length && cards.every(c => !c.face)) ear = earOK();
+    return ear && earOK();
+  }
   function deal() {
-    clearTimeout(matchCall);
+    clearTimeout(matchCall); ear = false;
     const n = clamp(S().cards | 0, 4, 12) & ~1;
     const pool = S().pairs === 'hear' ? LOUD : Object.keys(SAYS);
     // new animals each round where the pool allows it

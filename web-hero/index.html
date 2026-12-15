@@ -931,8 +931,9 @@
   }
   function loop(t) {
     const dt = Math.min(0.05, (t - last) / 1000); last = t;
-    if (!asleep && !panel.classList.contains('open')) update(dt);
-    draw(dt); requestAnimationFrame(loop);
+    // bedtime and the grown-up panel freeze the whole scene, shake and all
+    if (!asleep && !panel.classList.contains('open')) { update(dt); draw(dt); }
+    requestAnimationFrame(loop);
   }
 
   // ---------- Grown-up panel (press & hold 1.5s) ----------

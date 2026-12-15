@@ -512,6 +512,7 @@
   }
   // changing the mode or the levels setting mid-level starts the level over (a break that was on counts as done)
   function resetLevel(refill = false) {
+    pending.length = 0; // queued cheers, prompts and spawns belong to the old round
     const wasBreak = lv.phase === 'break' || (storm && storm.counts); // a break or a storm that was on counts as done
     if (storm) endStormNow();
     endPower(); powerT = POWER_DEBUG ? 1.5 : 45 + Math.random() * 15; bubbles.splice(0, bubbles.length, ...bubbles.filter(b => !b.power));
