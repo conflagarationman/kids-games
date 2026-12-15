@@ -201,24 +201,31 @@
   const paint = document.createElement('canvas'), pctx = paint.getContext('2d');
   let W = 0, H = 0, dpr = 1;
   function resize() {
+    bakeAll();
+    const oldBox = pixelBox(page, dpr);
     dpr = Math.min(devicePixelRatio || 1, 2);
     W = innerWidth; H = innerHeight;
     for (const sp of stickers.values()) sp.c.width = 0; // size buckets change with the screen
     stickers.clear(); stickerBytes = 0;
-    // keep the picture when the screen rotates or resizes
-    const keep = document.createElement('canvas');
-    keep.width = paint.width; keep.height = paint.height;
-    if (paint.width) keep.getContext('2d').drawImage(paint, 0, 0);
+    // keep the picture when the screen rotates or resizes. Redraw from the copy taken before the first resize
+    // (until the kid paints again), so turning the tablet back and forth never shrinks or crops it twice.
+    if (!fitSrc && paint.width) {
+      const keep = document.createElement('canvas');
+      keep.width = paint.width; keep.height = paint.height;
+      keep.getContext('2d').drawImage(paint, 0, 0);
+      fitSrc = { img: keep, box: oldBox };
+    }
     cv.width = paint.width = W * dpr; cv.height = paint.height = H * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    pctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (keep.width) pctx.drawImage(keep, 0, 0);
+    if (page) page = { name: page.name, ...pageBox() };
+    if (fitSrc) drawPainting(fitSrc.img, fitSrc.box);
     pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // a coloring page stays where it is (so the paint still lines up) unless it no longer fits
-    if (page && (page.cx - page.S < 0 || page.cx + page.S > W || page.cy - page.S < 0 || page.cy + page.S > H)) { clearPaint(); page = { name: page.name, ...pageBox() }; }
     drawOutline();
   }
   addEventListener('resize', resize);
+  let fitSrc = null; // { img, box }: the painting as it was before a run of resizes, dropped as soon as it changes
+  function dropFit() { if (fitSrc) { fitSrc.img.width = 0; fitSrc = null; } }
+  function inked() { dirty = true; dropFit(); }
   const unit = () => Math.min(W, H);
 
   // ---------- Audio ----------
@@ -334,7 +341,7 @@
   }
 
   function paintSegment(s, x, y) {
-    dirty = true; wake();
+    inked(); wake();
     const d = Math.hypot(x - s.x, y - s.y), w = brushWidth(), crayon = settings.brushStyle === 'crayon';
     // the rainbow shades through a long jump instead of showing one flat color
     const n = settings.brush === 'rainbow' ? Math.max(1, Math.ceil(d / (unit() * 0.04))) : 1;
@@ -371,7 +378,7 @@
   }
 
   function addStamp(x, y) {
-    dirty = true;
+    inked();
     stampSound();
     stamps.push({ x, y, glyph: pick(STAMPS[settings.stamps] || STAMPS.mix), t: 0, size: unit() * (0.11 + Math.random() * (STAMP_MAX - 0.11)), rot: (Math.random() - 0.5) * 0.5 });
     burst(x, y, 12, unit() * 0.3);
@@ -612,7 +619,7 @@
   }
   // ---------- Each page keeps its own painting (in memory, mirrored to IndexedDB) ----------
   // Leaving a page snapshots the paint layer to a small PNG blob (full-size canvases per page would be too much memory on a big iPad).
-  // An entry is { box, blobs: [Promise<Blob>] }; toBlob copies the bitmap right away, so clearing straight after is safe, and
+  // Each layer keeps its page box in device pixels; toBlob copies the bitmap right away, so clearing straight after is safe, and
   // a promise lets a quick switch back wait for the encode instead of finding nothing.
   const saved = new Map(); // page name ('' = blank paper) -> entry
   // Paintings also survive a reload or iOS evicting the page, in IndexedDB. This is progress, a deliberate exception to "only settings are saved".
@@ -634,60 +641,72 @@
   })();
   const gens = new Map(); // page name -> bumped by every clear, so an encode still in flight can't bring a cleared painting back
   const gen = k => gens.get(k) || 0;
-  let loaded = false; // the stored paintings have been read (until then a blank page must not delete its stored copy)
-  function keep(key, e) { // store an entry once its PNGs are encoded; w and h guard against a different canvas size next visit
+  function keep(key, e) {
     const g = gen(key);
-    Promise.all(e.blobs).then(bs => { if (g === gen(key) && bs.every(Boolean)) store.put({ name: key, box: e.box, w: paint.width, h: paint.height, blobs: bs }); }).catch(() => {});
+    Promise.all(e.blobs).then(bs => { if (g === gen(key) && bs.every(Boolean)) store.put({ name: key, ...e, blobs: bs }); }).catch(() => {});
   }
   function drop(key) { gens.set(key, gen(key) + 1); saved.delete(key); store.del(key); }
-  let dirty = false, visits = 0, restoring = null; // dirty: the paint layer has something on it; restoring: name of the page whose snapshot is still loading, or null
-  const sameBox = (a, b) => !a && !b || a && b && Math.abs(a.cx - b.cx) < 0.01 && Math.abs(a.cy - b.cy) < 0.01 && Math.abs(a.S - b.S) < 0.01;
-  const boxOf = () => page ? { cx: page.cx, cy: page.cy, S: page.S } : null;
+  let dirty = false, visits = 0, restoring = null; // dirty: new paint since restore
+  const pixelBox = (b, ratio) => b && ({ cx: b.cx * ratio, cy: b.cy * ratio, S: b.S * ratio });
+  function legacyBox({ box, w, h }) {
+    if (!box) return null;
+    // Old boxes used CSS pixels. Recover the scale from pageBox's top and bottom margins.
+    let ratio = h / (2 * box.cy + 8);
+    if (w >= h) {
+      const wide = h / (2 * box.cy - 56);
+      const width = 2 * box.cx + (h / wide >= 700 ? 168 : 0);
+      if (Math.abs(width * wide - w) < Math.abs(2 * box.cx * ratio - w)) ratio = wide;
+    }
+    return pixelBox(box, ratio);
+  }
+  function drawPainting(image, box) {
+    const w = image.width, h = image.height;
+    let scale = Math.min(paint.width / w, paint.height / h);
+    let x = (paint.width - w * scale) / 2, y = (paint.height - h * scale) / 2;
+    if (page && box) {
+      scale = page.S * dpr / box.S;
+      x = page.cx * dpr - box.cx * scale; y = page.cy * dpr - box.cy * scale;
+    }
+    pctx.drawImage(image, x, y, w * scale, h * scale);
+  }
   function bakeAll() {
     // stamps and fills still animating are part of the picture
     for (const s of stamps) drawStamp(pctx, s, 1);
     for (const f of fills) { pctx.save(); pctx.setTransform(1, 0, 0, 1, 0, 0); pctx.drawImage(f.fc, f.x0, f.y0, f.fw, f.fh, f.x0, f.y0, f.fw, f.fh); pctx.restore(); giveFillCanvas(f); }
     stamps.length = 0; fills.length = 0;
   }
-  function leavePage() {
-    const key = settings.page, e = saved.get(key);
-    if (restoring === key) {
-      // the page's old snapshot hasn't been drawn back yet: keep it, and add anything painted since as a layer on top
-      if (dirty) { bakeAll(); e.blobs.push(new Promise(res => paint.toBlob(res, 'image/png'))); keep(key, e); }
-      return;
-    }
-    if (!dirty) { if (loaded) drop(key); else saved.delete(key); return; }
+  function snapshot(leaving) {
+    if (!dirty) return; // keep the original PNG until the kid adds paint
     bakeAll();
-    const ne = { box: boxOf(), blobs: [new Promise(res => paint.toBlob(res, 'image/png'))] };
-    saved.set(key, ne); keep(key, ne);
+    const key = settings.page, base = restoring === key && saved.get(key);
+    const box = page ? { cx: page.cx, cy: page.cy, S: page.S } : null;
+    // A quick switch can leave new paint over a still-loading layer from another screen size.
+    const e = { box, w: paint.width, h: paint.height,
+      layerBoxes: [...(base ? base.layerBoxes : []), pixelBox(box, dpr)],
+      blobs: [...(base ? base.blobs : []), new Promise(res => paint.toBlob(res, 'image/png'))] };
+    if (leaving) saved.set(key, e);
+    keep(key, e);
   }
-  // the page is going away (hidden, closed, or evicted): store the painting on screen without changing any state
-  function persistCurrent() {
-    const key = settings.page, e = saved.get(key), snap = () => new Promise(res => paint.toBlob(res, 'image/png'));
-    if (restoring === key && e) { if (dirty) { bakeAll(); keep(key, { box: e.box, blobs: [...e.blobs, snap()] }); } else keep(key, e); return; }
-    if (dirty) { bakeAll(); keep(key, { box: boxOf(), blobs: [snap()] }); }
-    else if (loaded) store.del(key); // nothing painted (cleared, or the page moved): don't keep an old copy
-  }
+  function leavePage() { snapshot(true); }
+  function persistCurrent() { snapshot(false); }
   document.addEventListener('visibilitychange', () => { if (document.hidden) persistCurrent(); });
   addEventListener('pagehide', persistCurrent);
   function restorePage() {
     const key = settings.page, e = saved.get(key);
     if (!e) return;
-    if (!sameBox(e.box, boxOf())) { drop(key); return; } // the screen changed shape and the page moved: that painting no longer lines up
     const visit = visits; restoring = key;
-    Promise.all(e.blobs).then(bs => Promise.all(bs.filter(Boolean).map(b => createImageBitmap(b)))).then(bmps => {
+    Promise.all(e.blobs).then(bs => Promise.all(bs.map(b => createImageBitmap(b)))).then(bmps => {
       // the kid moved on to another page meanwhile: leave the snapshot saved for next time
       if (visit !== visits) { bmps.forEach(b => b.close()); return; }
-      restoring = null;
       if (saved.get(key) !== e) { bmps.forEach(b => b.close()); return; } // cleared meanwhile
-      saved.delete(key);
-      if (!sameBox(e.box, boxOf())) { bmps.forEach(b => b.close()); return; } // resized meanwhile
-      // draw underneath whatever has been painted in the meantime, oldest layer lowest
+      restoring = null;
+      // Draw underneath any new paint, using the current box even if resized during decode.
       pctx.save(); pctx.setTransform(1, 0, 0, 1, 0, 0); pctx.globalCompositeOperation = 'destination-over';
-      for (let i = bmps.length - 1; i >= 0; i--) { pctx.drawImage(bmps[i], 0, 0); bmps[i].close(); }
+      for (let i = bmps.length - 1; i >= 0; i--) { drawPainting(bmps[i], e.layerBoxes[i]); bmps[i].close(); }
       pctx.restore();
-      if (bmps.length) { dirty = true; blank = false; wake(); }
-    }).catch(() => { if (visit === visits) { restoring = null; saved.delete(key); } });
+      dropFit(); // the restored layers are part of the picture now
+      if (bmps.length) { blank = false; wake(); }
+    }).catch(() => {}); // keep the original layers for a retry on the next visit
   }
   function setPage(name) {
     name = name || '';
@@ -762,7 +781,7 @@
       fx.putImageData(img, x0, y0);
     }
     const far = Math.hypot(Math.max(px - x0, x1 - px), Math.max(py - y0, y1 - py)); // farthest corner
-    fills.push({ fc, x0, y0, fw, fh, px, py, far, t: 0 }); dirty = true;
+    fills.push({ fc, x0, y0, fw, fh, px, py, far, t: 0 }); inked();
     pourSound();
     burst(x, y, 10, unit() * 0.25, css);
     return true;
@@ -773,7 +792,7 @@
   }
   function clearPaint() {
     pctx.save(); pctx.setTransform(1, 0, 0, 1, 0, 0); pctx.clearRect(0, 0, paint.width, paint.height); pctx.restore();
-    stamps.length = 0; fills.length = 0; dirty = false; wake();
+    stamps.length = 0; fills.length = 0; dirty = false; dropFit(); wake();
   }
 
   // ---------- Input: drag paints, a quick tap stamps (or fills, on a coloring page); every finger counts ----------
@@ -1015,11 +1034,11 @@
   store.all().then(rows => {
     for (const r of rows || []) {
       if (saved.has(r.name) || gen(r.name)) continue; // already handled this visit
-      if (r.w !== paint.width || r.h !== paint.height) { store.del(r.name); continue; } // the canvas is a different size now
-      saved.set(r.name, { box: r.box, blobs: r.blobs.map(b => Promise.resolve(b)) });
+      if (!r.layerBoxes) r.layerBoxes = r.blobs.map(() => legacyBox(r));
+      saved.set(r.name, r);
     }
-    loaded = true; restorePage();
-  }).catch(() => { loaded = true; });
+    restorePage();
+  }).catch(() => {});
   // The shared grown-up timer eases the sound down at bedtime and stops it at goodnight
   if (window.KidsGrownup) KidsGrownup.register({
     setVolume(v) { vol = v; asleep = false; if (master) master.gain.setTargetAtTime(0.54 * v, actx.currentTime, 0.3); },

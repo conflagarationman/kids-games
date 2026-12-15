@@ -79,6 +79,7 @@
   }
 
   // ---------- Layout ----------
+  let gridCols = 0, gridRows = 0;
   let size = 60, slot = 60, cols = 5, trayBox = { x: 0, y: 0, w: 0, h: 0 };
   function layout() {
     const { W, H } = kit, ins = kit.inset();
@@ -91,12 +92,16 @@
         const r = Math.ceil(spare / c), cell = Math.min(aw / c, ah / r);
         if (!best || cell > best.cell) best = { c, r, cell };
       }
-      size = clamp(best.cell * 0.66, 56, kit.unit() * 0.22);
+      size = clamp(best.cell * 0.66, Math.min(56, best.cell), kit.unit() * 0.22);
       const gx = ax + (aw - best.c * best.cell) / 2, gy = ay + (ah - best.r * best.cell) / 2, j = (best.cell - size) * 0.35;
-      const cells = shuffle(Array.from({ length: best.c * best.r }, (_, i) => i));
-      items.forEach((it, k) => {
-        const cell = cells[k];
-        if (it.cell == null) it.cell = cell, it.jx = rnd(-1, 1), it.jy = rnd(-1, 1);
+      const total = best.c * best.r;
+      // A rotation can remove spare cells. Deal the whole grid again to avoid collisions.
+      if (gridCols !== best.c || gridRows !== best.r || items.some(it => it.cell == null || it.cell < 0 || it.cell >= total)) {
+        gridCols = best.c; gridRows = best.r;
+        const cells = shuffle(Array.from({ length: total }, (_, i) => i));
+        items.forEach((it, k) => { it.cell = cells[k]; it.jx = rnd(-1, 1); it.jy = rnd(-1, 1); });
+      }
+      items.forEach(it => {
         const c = it.cell % best.c, r = Math.floor(it.cell / best.c);
         it.x = gx + (c + 0.5) * best.cell + it.jx * j; it.y = gy + (r + 0.5) * best.cell + it.jy * j;
       });

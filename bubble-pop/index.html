@@ -379,6 +379,7 @@
     for (const b of mid.slice(0, 2)) b.item = copyOf(target);
     ask();
   }
+  function resetTarget() { target = null; newTarget(); }
   function foundIt(b) {
     found++; wrongRun = 0; hintGlow = 0;
     say(`Yes! ${b.item.say}`);
@@ -507,7 +508,7 @@
     spawnT = 0;
   }
   // changing the mode or the levels setting mid-level starts the level over (a break that was on counts as done)
-  function resetLevel() {
+  function resetLevel(refill = false) {
     const wasBreak = lv.phase === 'break' || (storm && storm.counts); // a break or a storm that was on counts as done
     if (storm) endStormNow();
     endPower(); powerT = POWER_DEBUG ? 1.5 : 45 + Math.random() * 15; bubbles.splice(0, bubbles.length, ...bubbles.filter(b => !b.power));
@@ -516,7 +517,9 @@
     inBoss.clear();
     for (const b of bubbles) b.leave = false;
     if (settings.levels) setTheme(themeOf(lv.level)); else setTheme(0, true); // levels off is today's plain day sky
-    if (bubbles.length < maxBubbles() * 0.5) streamIn();
+    if (refill) { bubbles.length = 0; fillSky(); spawnT = 0; }
+    else if (bubbles.length < maxBubbles() * 0.5) streamIn();
+    resetTarget();
   }
 
   // the sky starts full
@@ -529,11 +532,10 @@
     if (w === who) return;
     who = w; settings = all[w]; document.body.dataset.who = w;
     closeBook(); flies.length = 0; resetSky(); bookBtn.hidden = !settings.book;
-    resetLevel();
-    lv.level = 1; lv.stars = 0;
-    bubbles.length = 0; reveals.length = 0; particles.length = 0; confetti.length = 0;
+    reveals.length = 0; particles.length = 0; confetti.length = 0;
     buildSprites(true); // bubble size and content may differ
-    fillSky(); spawnT = 0; target = null; found = 0; newTarget(); syncPanel();
+    resetLevel(true);
+    lv.level = 1; lv.stars = 0; found = 0; syncPanel();
   }
   addEventListener('kidswho', e => applyWho(e.detail));
 
@@ -631,7 +633,7 @@
         if (stormOn() && lv.level % 5 === 0) { startStorm(true); return; } // after levels 5, 10, 15...; the level number moves on when the storm ends
         lv.level++;
         streamIn();
-        if (settings.find) { target = null; newTarget(); }
+        resetTarget();
       }
     }
   }
@@ -764,7 +766,7 @@
   function finishStorm() {
     storm = null; lv.level++; lv.pops = 0; lv.t = 0;
     streamIn();
-    if (settings.find) { target = null; newTarget(); }
+    resetTarget();
   }
 
   function stormSpawn(kind) {
@@ -1903,13 +1905,13 @@
     document.getElementById('tBook').classList.toggle('off', !settings.book);
     document.querySelectorAll('[data-boss]').forEach(b => b.classList.toggle('on', +b.dataset.boss === settings.bossTaps));
   }
-  document.getElementById('tLevels').onclick = () => { settings.levels = !settings.levels; saveSettings(); syncPanel(); resetLevel(); target = null; newTarget(); };
+  document.getElementById('tLevels').onclick = () => { settings.levels = !settings.levels; saveSettings(); syncPanel(); resetLevel(); };
   document.querySelectorAll('[data-boss]').forEach(b => b.onclick = () => { settings.bossTaps = +b.dataset.boss; saveSettings(); syncPanel(); });
   document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
-    settings.mode = b.dataset.mode; saveSettings(); syncPanel(); resetLevel();
+    settings.mode = b.dataset.mode; saveSettings(); syncPanel();
     for (const bb of bubbles) bb.item = makeItem(settings.mode); // switch what's on screen right away
     queueWarm(); // the new mode's glyphs (and tinted bodies) get warmed
-    target = null; newTarget();
+    resetLevel();
   });
   document.getElementById('tSky').onclick = () => { settings.skyShift = !settings.skyShift; saveSettings(); syncPanel(); if (!settings.skyShift) resetSky(); };
   document.getElementById('tPowers').onclick = () => { settings.powers = !settings.powers; saveSettings(); syncPanel(); if (!settings.powers) { endPower(); bubbles.splice(0, bubbles.length, ...bubbles.filter(b => !b.power)); } else queueWarm(); };
@@ -1925,7 +1927,7 @@
   }
   twoTap('rBest', 'Reset best score', () => { best = 0; saveBest(); });
   twoTap('rBook', 'Reset sticker book', () => { stickers.clear(); saveStickers(); });
-  document.querySelectorAll('[data-len]').forEach(b => b.onclick = () => { settings.levelLen = +b.dataset.len; saveSettings(); syncPanel(); resetLevel(); target = null; newTarget(); });
+  document.querySelectorAll('[data-len]').forEach(b => b.onclick = () => { settings.levelLen = +b.dataset.len; saveSettings(); syncPanel(); resetLevel(); });
   document.querySelectorAll('[data-size]').forEach(b => b.onclick = () => {
     const k = +b.dataset.size / (settings.size || 1);
     settings.size = +b.dataset.size; saveSettings(); syncPanel();
@@ -1934,7 +1936,7 @@
   });
   document.querySelectorAll('[data-speed]').forEach(b => b.onclick = () => { settings.speed = +b.dataset.speed; saveSettings(); syncPanel(); });
   document.getElementById('tSound').onclick = () => { settings.sound = !settings.sound; saveSettings(); syncPanel(); };
-  document.querySelectorAll('[data-find]').forEach(b => b.onclick = () => { settings.find = b.dataset.find === '1'; saveSettings(); syncPanel(); resetLevel(); target = null; newTarget(); });
+  document.querySelectorAll('[data-find]').forEach(b => b.onclick = () => { settings.find = b.dataset.find === '1'; saveSettings(); syncPanel(); resetLevel(); });
   document.getElementById('tVoice').onclick = () => { settings.voice = !settings.voice; saveSettings(); syncPanel(); };
   document.getElementById('tFull').onclick = () => {
     const el = document.documentElement;
