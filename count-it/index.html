@@ -59,7 +59,10 @@
   let mode = 'count', thing = THINGS[0], target = 3, phase = 'play', phaseT = 0, lastAct = performance.now();
   let items = [], count = 0, lastTarget = 0, lastThing = '';
   let pile = [], tray = [], check = { x: 0, y: 0, r: 0, wig: 0, pop: 0 }, card = { x: 0, y: 0, w: 0, h: 0, wig: 0 }, nag = 0;
+  let rewardTimer;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(rewardTimer); });
   function next() {
+    clearTimeout(rewardTimer);
     mode = S().mode === 'make' ? 'make' : 'count';
     const max = clamp(S().max | 0, 3, 10), lo = mode === 'count' ? 2 : 1;
     do target = Math.round(rnd(lo, max)); while (target === lastTarget && max > lo);
@@ -80,6 +83,7 @@
 
   // ---------- Layout ----------
   let gridCols = 0, gridRows = 0;
+  let slots = [];
   let size = 60, slot = 60, cols = 5, trayBox = { x: 0, y: 0, w: 0, h: 0 };
   function layout() {
     const { W, H } = kit, ins = kit.inset();
@@ -119,6 +123,7 @@
     size = slot * 0.86;
     const tw = cols * slot, th = rows * slot, block = th + slot * 0.7 + pileRows * slot;
     trayBox = { x: rx + (rw - tw) / 2, y: ry + Math.max(rh * 0.03, (rh - block) / 2), w: tw, h: th };
+    slots = tray.map((_, i) => ({ x: trayBox.x + (i % cols + 0.5) * slot, y: trayBox.y + (Math.floor(i / cols) + 0.5) * slot }));
     pileGrid = { cols: pileCols, top: trayBox.y + th + slot * 0.7, x: rx + (rw - pileCols * slot) / 2 };
     homes(true);
     if (wide) {
@@ -137,9 +142,8 @@
       p.hx = pileGrid.x + (k % pileGrid.cols + 0.5) * slot; p.hy = pileGrid.top + (Math.floor(k / pileGrid.cols) + 0.5) * slot;
       if (snap) { p.x = p.hx; p.y = p.hy; }
     });
-    if (snap) pile.forEach(p => { if (p.inTray >= 0) { const s = slotXY(p.inTray); p.x = s.x; p.y = s.y; } });
+    if (snap) pile.forEach(p => { if (p.inTray >= 0) { const s = slots[p.inTray]; p.x = s.x; p.y = s.y; } });
   }
-  const slotXY = i => ({ x: trayBox.x + (i % cols + 0.5) * slot, y: trayBox.y + (Math.floor(i / cols) + 0.5) * slot });
 
   // ---------- Playing ----------
   const near = (o, x, y, r) => Math.hypot(x - o.x, y - o.y) <= r;
@@ -158,7 +162,7 @@
     best.n = ++count; best.pop = 1;
     kit.sfx.pop(count - 1); kit.burst(best.x, best.y - size * 0.5, 8, colorOf(count));
     if (S().voice) kit.say(WORDS[count]);
-    if (count === items.length) { phase = 'done'; phaseT = 3.4; setTimeout(party, 650); }
+    if (count === items.length) { phase = 'done'; phaseT = 3.4; rewardTimer = setTimeout(party, 650); }
   }
   function tapMake(p) {
     if (near(check, p.x, p.y, check.r + 12)) return checkIt();
@@ -188,15 +192,15 @@
   function party() {
     if (phase !== 'done') return;
     kit.sfx.fanfare(); kit.confetti(100);
-    if (S().voice) setTimeout(() => kit.say(WORDS[mode === 'count' ? items.length : target] + '!'), 250);
+    if (S().voice) rewardTimer = setTimeout(() => { if (S().voice) kit.say(WORDS[target] + '!'); }, 250);
   }
 
   function update(dt) {
     for (const it of items) { it.born += dt; it.pop = Math.max(0, it.pop - dt * 1.6); it.wig = Math.max(0, it.wig - dt * 2.5); }
     for (const t of pile) {
       t.born += dt; t.wig = Math.max(0, t.wig - dt * 2.5);
-      const g = t.inTray >= 0 ? slotXY(t.inTray) : { x: t.hx, y: t.hy };
-      t.x += (g.x - t.x) * Math.min(1, dt * 14); t.y += (g.y - t.y) * Math.min(1, dt * 14);
+      const g = slots[t.inTray];
+      t.x += ((g ? g.x : t.hx) - t.x) * Math.min(1, dt * 14); t.y += ((g ? g.y : t.hy) - t.y) * Math.min(1, dt * 14);
     }
     card.wig = Math.max(0, card.wig - dt * 2); check.wig = Math.max(0, check.wig - dt * 2); check.pop = Math.max(0, check.pop - dt * 3);
     nag = Math.max(0, nag - dt);
@@ -253,7 +257,7 @@
     const pulse = nag > 0 ? 0.5 + 0.5 * Math.sin(now / 120) : 0;
     g.fillStyle = 'rgba(255,255,255,.45)'; rr(g, trayBox.x - 10, trayBox.y - 10, trayBox.w + 20, trayBox.h + 20, 22); g.fill();
     for (let i = 0; i < tray.length; i++) {
-      const s = slotXY(i), want = nag > 0 && count < target && i >= count && i < target;
+      const s = slots[i], want = nag > 0 && count < target && i >= count && i < target;
       g.fillStyle = want ? `rgba(34,184,74,${0.15 + pulse * 0.3})` : 'rgba(255,255,255,.7)';
       rr(g, s.x - slot * 0.44, s.y - slot * 0.44, slot * 0.88, slot * 0.88, slot * 0.2); g.fill();
       g.strokeStyle = want ? '#22b84a' : 'rgba(43,45,92,.12)'; g.lineWidth = want ? 3 : 2; g.stroke();
@@ -268,7 +272,7 @@
       g.globalAlpha = 1;
     }
     // the running count under the tray slots: 1, 2, 3...
-    for (let i = 0; i < count; i++) { const s = slotXY(i); numeral(g, i + 1, s.x + slot * 0.3, s.y + slot * 0.3, slot * 0.3, colorOf(i + 1)); }
+    for (let i = 0; i < count; i++) { const s = slots[i]; numeral(g, i + 1, s.x + slot * 0.3, s.y + slot * 0.3, slot * 0.3, colorOf(i + 1)); }
     if (done && phaseT < 3.0) numeral(g, target, kit.W / 2, kit.H / 2, kit.unit() * 0.3 * Math.min(1, (3 - phaseT) * 4), colorOf(target));
   }
   function hintAt() {

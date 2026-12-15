@@ -98,6 +98,12 @@
   };
   const all = { little: { ...DEFAULTS.little }, big: { ...DEFAULTS.big } };
   try { const s = JSON.parse(localStorage.getItem(KEY)) || {}; Object.assign(all.little, s.little || {}); Object.assign(all.big, s.big || {}); } catch (e) {}
+  for (const [w, opts] of Object.entries(all)) {
+    for (const k of ['speed', 'paddle', 'floor']) {
+      if (![...document.querySelectorAll('[data-' + k + ']')].some(b => b.dataset[k] === opts[k])) opts[k] = DEFAULTS[w][k];
+    }
+    for (const k of ['sound', 'powers']) if (typeof opts[k] !== 'boolean') opts[k] = DEFAULTS[w][k];
+  }
   const saveSettings = () => { try { localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) {} };
   let who = window.KidsGrownup && KidsGrownup.who() === 'little' ? 'little' : 'big';
   let settings = all[who];
@@ -407,6 +413,9 @@
   });
   const endFinger = e => { if (e.pointerId === finger) finger = null; }; // the paddle stays where the finger left it
   addEventListener('pointerup', endFinger); addEventListener('pointercancel', endFinger);
+  cv.addEventListener('lostpointercapture', endFinger);
+  addEventListener('blur', () => { finger = null; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) finger = null; });
   addEventListener('contextmenu', e => e.preventDefault());
   document.addEventListener('gesturestart', e => e.preventDefault()); // iOS pinch zoom
 
@@ -565,8 +574,9 @@
   }
   function loop(t) {
     const dt = Math.min(0.05, (t - last) / 1000); last = t;
-    if (!asleep && !panel.classList.contains('open')) update(dt);
-    draw(t); requestAnimationFrame(loop);
+    if (!asleep && !panel.classList.contains('open')) { update(dt); draw(t); }
+    else if (dirty) draw(t); // resize or newly loaded art
+    requestAnimationFrame(loop);
   }
 
   // ---------- Who's playing? ----------

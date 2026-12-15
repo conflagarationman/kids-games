@@ -309,7 +309,7 @@
   }
   if (window.speechSynthesis && window.SpeechSynthesisUtterance) { chooseVoice(); speechSynthesis.onvoiceschanged = chooseVoice; }
   function say(text) {
-    if (!settings.voice || asleep || !voice || (window.KidsGrownup && !KidsGrownup.sound())) return;
+    if (document.hidden || !settings.voice || asleep || !voice || (window.KidsGrownup && !KidsGrownup.sound())) return;
     speechSynthesis.cancel(); // always say the newest thing, never a backlog
     const u = new SpeechSynthesisUtterance(text);
     u.voice = voice;
@@ -370,14 +370,18 @@
     return settings.find && target && Math.random() < 0.3 ? copyOf(target) : makeItem(settings.mode);
   }
   function ask() { if (target) { say(`Pop ${target.ask}!`); askLeft = 12; } }
-  function newTarget() {
+  function askLater(ms) {
+    const wanted = target;
+    later(silent => { if (!silent && target === wanted && isPlaying()) ask(); }, ms);
+  }
+  function newTarget(silent) {
     if (!settings.find) { target = null; return; }
     let t; do { t = makeItem(settings.mode); } while (target && t.id === target.id && settings.mode !== 'numbers');
     target = t; wrongRun = 0; hintGlow = 0;
     // make sure a couple are already on screen, in easy reach
     const mid = bubbles.filter(b => b.y > H * 0.3 && b.y < H * 0.85 && !b.giant).sort(() => Math.random() - 0.5);
     for (const b of mid.slice(0, 2)) b.item = copyOf(target);
-    ask();
+    if (silent) askLeft = 12; else ask();
   }
   function resetTarget() { target = null; newTarget(); }
   // Delayed spawns and prompts wait on the same play clock as the bubbles.
@@ -391,7 +395,7 @@
       addConfetti(b.x + (Math.random() - 0.5) * W * 0.4, b.y - Math.random() * H * 0.3, 120, 60);
     }
     const was = target; target = null;
-    later(() => { if (settings.find && !target && isPlaying()) { target = was; newTarget(); } }, 1600);
+    later(silent => { if (settings.find && !target && isPlaying()) { target = was; newTarget(silent); } }, 1600);
   }
 
   function popBubble(i, quiet, noChain) { // quiet: no spoken name (power pops); quiet === 2: a chain, so only some pops sound
@@ -404,7 +408,7 @@
     else {
       if (!storm && !quiet || b.power) say(b.item.say); // the storm's only talking is counting
       // after a few misses, ask again and make the right ones shimmer
-      if (live && settings.find && target && ++wrongRun >= 3) { wrongRun = 0; hintGlow = 1; later(ask, 900); }
+      if (live && settings.find && target && ++wrongRun >= 3) { wrongRun = 0; hintGlow = 1; askLater(900); }
     }
     const n = 18;
     for (let k = 0; k < n; k++) {
@@ -434,9 +438,9 @@
   }
 
   function celebrate() {
-    later(() => {
+    later(silent => {
       cheerSound();
-      say(pick(['Hooray!', 'Yay! Great popping!', 'Wow! You did it!', 'Super popper!']));
+      if (!silent) say(pick(['Hooray!', 'Yay! Great popping!', 'Wow! You did it!', 'Super popper!']));
       for (let k = 0; k < 120; k++) {
         addConfetti(Math.random() * W, -20 - Math.random() * H * 0.5, 60, 120);
       }
@@ -518,7 +522,7 @@
     endPower(); powerT = POWER_DEBUG ? 1.5 : 45 + Math.random() * 15; bubbles.splice(0, bubbles.length, ...bubbles.filter(b => !b.power));
     boss = null; card = null; lv.phase = 'play'; lv.pops = 0; lv.t = 0; lv.themed = false;
     if (wasBreak) lv.level++;
-    inBoss.clear();
+    inBoss.clear(); lastHit.clear();
     for (const b of bubbles) b.leave = false;
     if (settings.levels) setTheme(themeOf(lv.level)); else setTheme(0, true); // levels off is today's plain day sky
     if (refill) { bubbles.length = 0; fillSky(); spawnT = 0; }
@@ -620,7 +624,7 @@
     if (boss.item && boss.item.kind !== 'color') reveals.push({ x: c.x, y: c.y, r: R, item: boss.item, t: 0 });
     if (boss.item) collect(boss.item, c.x, c.y, R * 0.5);
     boss = null; lv.phase = 'break'; lv.t = 0; lv.stars++; lv.themed = false; lv.starFx = false; card = null;
-    inBoss.clear();
+    inBoss.clear(); lastHit.clear();
   }
 
   // ---- the break ----
@@ -1036,7 +1040,7 @@
   }
   function openBook() {
     if (bookOpen) return;
-    bookOpen = true; bookAt = performance.now(); down.clear(); fingers.clear(); inBoss.clear();
+    bookOpen = true; bookAt = performance.now(); clearPointers();
     bookEl.classList.add('open'); buildTabs(); renderTab(bookTab);
   }
   function closeBook() { if (!bookOpen) return; bookOpen = false; bookEl.classList.remove('open'); bookGrid.textContent = ''; }
@@ -1379,7 +1383,7 @@
   let spoke = false; // iOS only lets the page talk after a touch, so the first question is asked again then
   cv.addEventListener('pointerdown', e => {
     e.preventDefault(); audio(); down.add(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (!spoke) { spoke = true; if (settings.find && target) later(ask, 700); }
+    if (!spoke) { spoke = true; if (settings.find && target) askLater(700); }
     if (bossUp()) {
       const inside = overBoss(e.clientX, e.clientY);
       inBoss.set(e.pointerId, inside);
@@ -1398,8 +1402,16 @@
     }
     touch(e.clientX, e.clientY, false);
   });
-  const lift = e => { down.delete(e.pointerId); fingers.delete(e.pointerId); inBoss.delete(e.pointerId); };
+  const lift = e => { down.delete(e.pointerId); fingers.delete(e.pointerId); inBoss.delete(e.pointerId); lastHit.delete(e.pointerId); };
   addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
+  function clearPointers() { down.clear(); fingers.clear(); inBoss.clear(); lastHit.clear(); }
+  addEventListener('blur', clearPointers);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    clearPointers();
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    for (const task of pending) task.silent = true; // keep spawns and target changes, drop old speech
+  });
   addEventListener('contextmenu', e => e.preventDefault());
   document.addEventListener('gesturestart', e => e.preventDefault()); // iOS pinch zoom
 
@@ -1771,7 +1783,7 @@
   function update(dt) {
     const sp = settings.speed;
     for (let i = 0; i < pending.length;) {
-      if ((pending[i].left -= dt) <= 0) pending.splice(i, 1)[0].run();
+      if ((pending[i].left -= dt) <= 0) { const task = pending.splice(i, 1)[0]; task.run(task.silent); }
       else i++;
     }
     updateLevels(dt);
@@ -1885,7 +1897,7 @@
 
   function loop(t) {
     const dt = Math.min(0.05, (t - last) / 1000); last = t;
-    if (!bookOpen && !asleep && !panel.classList.contains('open')) { update(dt); draw(); } // the game waits under the open album
+    if (!document.hidden && !bookOpen && !asleep && !panel.classList.contains('open')) { update(dt); draw(); } // the game waits under the open album
     buildSlice(dt < 0.025 ? 3 : 1); requestAnimationFrame(loop);
   }
 
@@ -1893,7 +1905,7 @@
   const pb = document.getElementById('parentBtn'), panel = document.getElementById('panel');
   if (window.KidsGrownup && KidsGrownup.holdGear) KidsGrownup.holdGear(pb, openPanel);
 
-  function openPanel() { down.clear(); fingers.clear(); inBoss.clear(); syncPanel(); panel.classList.add('open'); }
+  function openPanel() { clearPointers(); syncPanel(); panel.classList.add('open'); }
   function syncPanel() {
     document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === settings.mode));
     document.querySelectorAll('[data-find]').forEach(b => b.classList.toggle('on', +b.dataset.find === +settings.find));
@@ -1953,7 +1965,7 @@
   // The shared grown-up timer eases the sound down at bedtime and stops it at goodnight
   if (window.KidsGrownup) KidsGrownup.register({
     setVolume(v) { vol = v; asleep = false; if (out) out.gain.setTargetAtTime(v, actx.currentTime, 0.3); },
-    pause() { asleep = true; down.clear(); fingers.clear(); inBoss.clear(); if (window.speechSynthesis) speechSynthesis.cancel(); if (actx) actx.suspend(); },
+    pause() { asleep = true; clearPointers(); if (window.speechSynthesis) speechSynthesis.cancel(); if (actx) actx.suspend(); },
   });
 
   bookBtn.hidden = !settings.book;

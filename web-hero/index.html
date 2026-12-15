@@ -528,11 +528,6 @@
     }
     const k = VMAX / best.sp; return { vx: best.vx * k, vy: best.vy * k };
   }
-  function trajectory(wx, wy, vx, vy, n) {
-    const pts = [];
-    for (let i = 1; i <= n; i++) { const t = i * 0.075; pts.push({ x: wx + vx * t, y: wy + vy * t + 0.5 * G * t * t, a: 1 - i / (n + 1) }); }
-    return pts;
-  }
 
   // ---------- Hero ----------
   let heroT = 0, jumpT = 99, armHold = { ang: 0, t: 0 };
@@ -598,6 +593,17 @@
     try { cv.setPointerCapture(e.pointerId); } catch (err) {}
   });
   addEventListener('pointermove', e => { if (aim && e.pointerId === aim.id) { aim.x = e.clientX; aim.y = e.clientY; } });
+  function pickBody(x, y) {
+    const direct = Query.point(dyn, { x, y })[0];
+    if (direct) return direct;
+    // Test the wider touch zone in the body's own axes, even after a fall.
+    for (const b of dyn) {
+      const { w, h } = b.plugin;
+      if (w >= 44 && h >= 44) continue;
+      const dx = x - b.position.x, dy = y - b.position.y, c = Math.cos(b.angle), s = Math.sin(b.angle);
+      if (Math.abs(dx * c + dy * s) <= Math.max(22, w / 2) && Math.abs(dy * c - dx * s) <= Math.max(22, h / 2)) return b;
+    }
+  }
   const endAim = e => {
     if (!aim || e.pointerId !== aim.id) return;
     const a = aim; aim = null;
@@ -606,13 +612,16 @@
     // the browser took the touch away (a system popup, a palm): a pull that was aimed still fires, but a touch that never moved does nothing
     else if (e.type === 'pointercancel') return;
     else if (a.x0 > heroX + u * 1.2) {
-      const hit = settings.tap === 'yank' && live ? Query.point(dyn, { x: a.x0, y: a.y0 })[0] : null;
+      const hit = settings.tap === 'yank' && live ? pickBody(a.x0, a.y0) : null;
       if (hit && yanks.length < 2) yank(hit, a.x0, a.y0);
       else { const v = solveThrow(a.x0, a.y0); fire(v.vx, v.vy); }
     }
     else heroJump();
   };
   addEventListener('pointerup', endAim); addEventListener('pointercancel', endAim);
+  cv.addEventListener('lostpointercapture', e => { if (aim && aim.id === e.pointerId) aim = null; });
+  addEventListener('blur', () => { aim = null; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) aim = null; });
   addEventListener('contextmenu', e => e.preventDefault());
   document.addEventListener('gesturestart', e => e.preventDefault()); // iOS pinch zoom
 
@@ -631,7 +640,7 @@
   addEventListener('resize', resize);
 
   // ---------- Vehicle art: flat shapes in the game's pastel style, front toward the left ----------
-  // Each body is drawn once into an offscreen sprite per size; the wheels are drawn live so they can spin.
+  // Each body is drawn once into an offscreen sprite; the wheels are drawn live so they can spin.
   const INK = '#2b2d5c', GLASS = '#bfe6ff', GLASS_HI = '#e9f7ff';
   const mix = (hex, to, t) => { const a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16), f = s => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t);
     return `rgb(${f(16)},${f(8)},${f(0)})`; };
@@ -758,17 +767,18 @@
       c.fillStyle = '#fff3a8'; c.beginPath(); c.arc(X(-0.47), Y(0.06), w * 0.03, 0, 7); c.fill();
     },
   };
-  // one sprite per vehicle type and on-screen size (the wheel wells are cut into it, the wheels go on top)
+  // one master per vehicle type (the wheel wells are cut into it, the wheels go on top)
   const sprites = new Map();
   function sprite(id, w, h) {
-    const key = id + '|' + Math.round(w * dpr), pad = 2;
-    let s = sprites.get(key);
-    if (!s) {
-      s = document.createElement('canvas'); s.width = Math.ceil((w + pad * 2) * dpr); s.height = Math.ceil((h + pad * 2) * dpr);
+    const pad = 2;
+    let s = sprites.get(id);
+    if (!s || s.bodyWidth < w * dpr) {
+      if (!s) s = document.createElement('canvas');
+      s.bodyWidth = w * dpr; s.width = Math.ceil((w + pad * 2) * dpr); s.height = Math.ceil((h + pad * 2) * dpr);
       const c = s.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, s.width / 2, s.height / 2); c.lineJoin = 'round';
       ART[id](c, w, h);
       c.fillStyle = '#23253f'; for (const [fx, fr] of WHEELS[id]) { c.beginPath(); c.arc(fx * w, h / 2 - fr * w, fr * w * 1.14, Math.PI, 0); c.fill(); }
-      sprites.set(key, s);
+      sprites.set(id, s);
     }
     return s;
   }
@@ -783,8 +793,8 @@
   }
   // draws a vehicle centered at the origin, wheels turned by how far it has rolled (roll is in px)
   function paintVehicle(id, w, h, roll) {
-    const pad = 2, s = sprite(id, w, h);
-    ctx.drawImage(s, -w / 2 - pad, -h / 2 - pad, s.width / dpr, s.height / dpr);
+    const s = sprite(id, w, h), scale = w / s.bodyWidth;
+    ctx.drawImage(s, -s.width * scale / 2, -s.height * scale / 2, s.width * scale, s.height * scale);
     for (const [fx, fr] of WHEELS[id]) wheel(fx * w, h / 2 - fr * w, fr * w, roll / (fr * w));
   }
 
@@ -824,9 +834,14 @@
     for (const k of [0.38, 0.7]) { ctx.beginPath(); for (let i = 0; i <= 8; i++) { const a = i * Math.PI / 4, m = k * r * (i % 2 ? 0.88 : 1); ctx.lineTo(Math.cos(a) * m, Math.sin(a) * m); } ctx.stroke(); }
     ctx.lineWidth = Math.max(2, r * 0.09); ctx.beginPath(); ctx.arc(0, 0, r - ctx.lineWidth / 2, 0, 7); ctx.stroke();
   }
-  function aimDots(pts, k) {
+  function aimDots(w, v, k) {
     ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(43,45,92,.35)'; ctx.lineWidth = 2;
-    for (const p of pts) { ctx.globalAlpha = p.a * k; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, u * 0.12), 0, 7); ctx.fill(); ctx.stroke(); }
+    for (let i = 1; i <= 25; i++) {
+      const t = i * 0.075;
+      ctx.globalAlpha = (1 - i / 26) * k; ctx.beginPath();
+      ctx.arc(w.x + v.vx * t, w.y + v.vy * t + 0.5 * G * t * t, Math.max(3, u * 0.12), 0, 7);
+      ctx.fill(); ctx.stroke();
+    }
     ctx.globalAlpha = 1;
   }
   function webLine(x1, y1, x2, y2, lw, a) {
@@ -878,7 +893,7 @@
       const w = wrist(ai.ang), k = Math.min(ai.d, CAP), sc = k / ai.d;
       const bx = w.x - ai.lx * sc * 0.9, by = w.y - ai.ly * sc * 0.9;
       const v = launchFrom(ai.lx, ai.ly);
-      if (settings.dots) aimDots(trajectory(w.x, w.y, v.vx, v.vy, 25), 1);
+      if (settings.dots) aimDots(w, v, 1);
       const lw = Math.max(3, u * 0.14 * (1 - 0.5 * k / CAP));
       webLine(w.x, w.y, bx, by, lw, 1);
       ctx.save(); ctx.translate(bx, by); drawBall(); ctx.restore();
@@ -891,7 +906,7 @@
       const fa = t < 0.4 ? t / 0.4 : t > 2.5 ? Math.max(0, (3 - t) / 0.5) : 1;
       const sx = w.x + u * 0.5, sy = w.y + u * 0.3, lx = u * 2.8 * e, ly = u * 2.2 * e;
       const v = launchFrom(lx, -ly);
-      if (e > 0.15) aimDots(trajectory(w.x, w.y, v.vx, v.vy, 25), fa * Math.min(1, e * 2));
+      if (e > 0.15) aimDots(w, v, fa * Math.min(1, e * 2));
       ctx.globalAlpha = fa; pic('point', '👆', sx - lx, sy + ly + u * 0.5, u * 1.5); ctx.globalAlpha = 1;
     }
 
