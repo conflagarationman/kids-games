@@ -238,10 +238,12 @@
   addEventListener('resize', resize);
   let fitSrc = null; // { img, box }: the painting as it was before a run of resizes, dropped as soon as it changes
   function dropFit() { if (fitSrc) { if (fitSrc.img.close) fitSrc.img.close(); else fitSrc.img.width = 0; fitSrc = null; } }
-  let idleSave;
+  let idleSave, loaded = false; // loaded: last visit's paintings have been read
+  // never save before the stored copy is read, or this visit's strokes would replace it instead of joining it
+  function idleSaveNow() { if (loaded) persistCurrent(); else idleSave = setTimeout(idleSaveNow, 1000); }
   function inked() {
     dirty = true; dropFit();
-    clearTimeout(idleSave); idleSave = setTimeout(persistCurrent, 3000);
+    clearTimeout(idleSave); idleSave = setTimeout(idleSaveNow, 3000);
   }
   const unit = () => Math.min(W, H);
 
@@ -1097,8 +1099,8 @@
       if (!r.layerBoxes) r.layerBoxes = r.blobs.map(() => legacyBox(r));
       saved.set(r.name, r);
     }
-    restorePage();
-  }).catch(() => {});
+    loaded = true; restorePage();
+  }).catch(() => { loaded = true; });
   // The shared grown-up timer eases the sound down at bedtime and stops it at goodnight
   if (window.KidsGrownup) KidsGrownup.register({
     setVolume(v) { vol = v; asleep = false; if (master) master.gain.setTargetAtTime(0.54 * v, actx.currentTime, 0.3); },

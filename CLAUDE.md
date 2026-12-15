@@ -186,7 +186,7 @@ Decided 2026-11-30: games built from now on start from the kit; the five origina
 - **Physics:** Matter.js `Engine.create({ enableSleeping: true })`, stepped at a fixed 1/60s. No Matter.Runner or Matter.Render: everything is drawn by hand.
 - **Knocked rule:** a vehicle counts as knocked when it is rotated more than 60°, falls more than its height, leaves the screen, or is pushed more than 0.9 of its width from its start.
 - **Levels:** 3 hand-made tutorials, then a seeded generator (same level number and difficulty always gives the same level). Each level settles in a silent 1s physics run and is regenerated if anything falls on its own.
-- **Rotation:** `refitLevel()` fits the original tower plan to the new screen. Knocked vehicles stay ticked in the counter and out of the world. Height changes under 40px alone are ignored.
+- **Rotation:** `refitLevel()` fits the original tower plan to the new screen. Knocked vehicles stay ticked in the counter and out of the world. Any size change refits (a browser toolbar too), so the canvas and taps always match the screen.
 - **Settings:** both players start on Easy and keep separate choices in `{ diff: 'easy'|'medium'|'big', dots, sound, tap: 'yank'|'throw' }`.
 - **Juice:** a web trail behind each shot, dust puffs at hard contacts, a small screen shake on big crashes (the HUD doesn't shake), and a row of the level's vehicles under the star counter, ticked off as they fall.
 - **Sizing:** `u = max(min(W, H*1.5)/14, min(W/10, H/16))`. The second term stops tall screens from getting a tiny world under a huge sky.

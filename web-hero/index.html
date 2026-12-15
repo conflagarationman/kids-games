@@ -199,7 +199,7 @@
     const speed = u * 16; // keep full throws in reach even if a tall tower has to shrink
     if (refit) {
       const room = H - sab - Math.max(38, u * 1.5) - inset('--sat') - 8;
-      u = Math.min(u, plan.unit * W / plan.width, room / (plan.height + 2.8));
+      u = Math.max(4, Math.min(u, plan.unit * W / plan.width, room / (plan.height + 2.8))); // a tiny window must never reach 0
     }
     G = u * 13;            // floaty gravity (px/s^2)
     VMAX = speed;          // launch speed at full pull (px/s)
@@ -621,7 +621,7 @@
   function resize() {
     dpr = Math.min(devicePixelRatio || 1, 2);
     const nw = innerWidth, nh = innerHeight;
-    if (nw === builtW && Math.abs(nh - builtH) < 40) return;
+    if (nw === builtW && nh === builtH) return; // any other change refits, which keeps the level's progress
     W = builtW = nw; H = builtH = nh;
     cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     aim = null;
