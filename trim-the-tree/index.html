@@ -53,12 +53,12 @@
       { toggle: 'sound', text: '🔊 Sounds' },
       { button: '🎄 New tree', onClick: () => newTree() },
     ],
-    credit: 'Ornaments, tree and presents drawn in the game; animal faces: Kenney (CC0); snowman, gift and finger pictures: Twemoji (CC BY 4.0). Jingle Bells is public domain.',
+    credit: 'Ornaments, tree and presents drawn in the game; animal faces: Kenney (CC0), the cat and sheep Twemoji (CC BY 4.0); snowman, gift and finger pictures: Twemoji (CC BY 4.0). Jingle Bells is public domain.',
     resize: layout,
     update, draw,
     down: onDown, up: onUp,
     onSetting: k => { if (k === 'goal') checkReady(); if (k === 'tray') layout(); },
-    onWho: () => newTree(),
+    onWho: () => { newTree(); layout(); }, // the tray belongs to one mode, so lay out again
     onDone: () => { lastAct = performance.now(); },
   });
   const { rnd, clamp, pick, ROUND, INK, TAU } = kit;
@@ -69,21 +69,30 @@
   let orns = [], gifts = [], phase = 'trim', partyT = 0, starGlow = 0, starPop = 0, step = 0, chosen = 0, treeIn = 1;
   let lastAct = performance.now(), snowman = { wig: 0 }, newBtnIn = 0, trees = 0;
   const flakes = [], twinkles = [];
-  let held = null; // a finger that started on the tray, so a drag from the tray onto the tree also hangs one
+  const held = new Map(); // fingers that started on the tray (pointerId -> kind), so a drag from the tray onto the tree hangs that one
 
+  let greet = 0;
   function newTree() {
+    clearTimeout(greet); held.clear();
     orns = []; gifts = []; phase = 'trim'; partyT = 0; starGlow = 0; starPop = 0; step = 0; treeIn = 0; newBtnIn = 0;
     lastAct = performance.now();
     if (kit.snd()) { const t = kit.now(); kit.sweep('sine', 300, 900, 0.3, t, 0.1, 0.01, 0.4); kit.noise(t, 0.35, 0.05, 'bandpass', 1200, 5000); }
   }
 
   // ---------- Layout: the tree as big as fits, between the tray and the snowy ground ----------
+  let trayRows = 0;
+  const trayS = () => clamp(kit.unit() * 0.1, 48, 76), trayGap = () => trayS() * 0.18;
+  // as many tray buttons per row as fit at 48px or more, left of the ⚙️ and play-time ring corner (140px)
+  const trayRoom = () => kit.W - kit.inset().l - kit.inset().r - 140;
+  const trayCols = () => clamp(Math.floor((trayRoom() - 12 + trayGap()) / (trayS() + trayGap())), 1, KINDS.length);
   let T = { cx: 0, apex: 0, base: 0, tw: 0, fh: 0, trunkH: 0, starR: 0, ground: 0 }, tray = [], ornR = 20, treeSprite = null;
   let newBtn = { x: 0, y: 0, r: 30 };
   function layout() {
     const { W, H } = kit, ins = kit.inset(), u = kit.unit();
     const trayOn = S().tray === 'pick';
-    const top = ins.t + (trayOn ? Math.max(84, u * 0.16) : 60);
+    trayRows = trayOn ? Math.ceil(KINDS.length / trayCols()) : 0;
+    const trayBottom = ins.t + 10 + trayRows * (trayS() + trayGap());
+    const top = trayOn ? Math.max(trayBottom + 8, ins.t + u * 0.16) : ins.t + 60;
     const ground = H - ins.b - Math.max(28, H * 0.1);
     const avail = ground - top;
     let th = avail * 0.96, tw = th * 0.74;
@@ -95,13 +104,14 @@
     // the tray: a row of big ornament buttons across the top, left of the ⚙️ corner
     tray = [];
     if (trayOn) {
-      const size = clamp(u * 0.1, 48, 76), gap = size * 0.22, n = KINDS.length;
-      const room = W - ins.l - ins.r - 140; // the ⚙️ and the play-time ring keep the top-right corner
-      const s = Math.min(size, (room - gap * (n - 1)) / n), w = n * s + (n - 1) * gap;
-      const x0 = ins.l + Math.max(12, (W - 140 - ins.l - ins.r - w) / 2) + s / 2;
-      KINDS.forEach((k, i) => tray.push({ kind: k, x: x0 + i * (s + gap), y: ins.t + 10 + s / 2, s, color: ORN_COLORS[i % 7], wig: 0 }));
+      const s = trayS(), gap = trayGap(), n = KINDS.length, room = trayRoom(), cols = trayCols(); // a narrow phone wraps to a second row
+      for (let i = 0; i < n; i++) {
+        const r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols), c = i - r * cols, w = inRow * s + (inRow - 1) * gap;
+        const x0 = ins.l + Math.max(12, (room - w) / 2) + s / 2;
+        tray.push({ kind: KINDS[i], x: x0 + c * (s + gap), y: ins.t + 10 + s / 2 + r * (s + gap), s, color: ORN_COLORS[i % 7], wig: 0 });
+      }
     }
-    newBtn = { x: ins.l + 44, y: ins.t + (trayOn ? 10 + clamp(u * 0.1, 48, 76) + 50 : 42), r: 30 };
+    newBtn = { x: ins.l + 44, y: (trayOn ? trayBottom + 40 : ins.t + 42), r: 30 };
     buildTree();
     buildBulbs();
     seedSky();
@@ -187,12 +197,14 @@
 
   // ---------- Presents under the tree ----------
   function addGifts() {
-    const names = kit.shuffle(Object.keys(FRIENDS)).slice(0, 3), w = clamp(T.tw * 0.2, 56, 150);
+    const names = kit.shuffle(Object.keys(FRIENDS)).slice(0, 3);
     const xs = [T.cx - T.tw * 0.36, T.cx + T.tw * 0.36, T.cx - T.tw * 0.13 + (Math.random() < 0.5 ? 0 : T.tw * 0.26)];
-    gifts = names.map((name, i) => ({ name, du: (xs[i] - T.cx) / T.tw, w: w * (i === 2 ? 0.8 : 1), color: ORN_COLORS[[0, 3, 4][i]], ribbon: ['#f5c800', '#fff', '#ff9a1f'][i],
+    gifts = names.map((name, i) => ({ name, du: (xs[i] - T.cx) / T.tw, wk: i === 2 ? 0.88 : 1, color: ORN_COLORS[[0, 3, 4][i]], ribbon: ['#f5c800', '#fff', '#ff9a1f'][i],
       open: 0, opened: false, wig: 0, born: -i * 0.18, say: 0 }));
   }
-  const giftXY = gf => ({ x: T.cx + gf.du * T.tw, y: T.ground - gf.w * 0.42 });
+  // sizes and places follow the tree, so a resize keeps the presents apart and tappable
+  const giftW = gf => Math.min(150, T.tw * 0.2) * gf.wk; // no floor: a fixed minimum made presents overlap under a small tree
+  const giftXY = gf => ({ x: T.cx + gf.du * T.tw, y: T.ground - giftW(gf) * 0.42 });
 
   // ---------- Sounds ----------
   function bell(m, t, peak = 0.12, dur = 0.9) { // a soft bell: a sine and its octave, with a touch of shimmer
@@ -222,14 +234,14 @@
   };
   const trayAt = (x, y) => tray.find(b => Math.abs(x - b.x) < b.s * 0.6 && Math.abs(y - b.y) < b.s * 0.6);
   const starHit = (x, y) => Math.hypot(x - T.cx, y - T.apex) < Math.max(T.starR * 1.5, 34);
-  const giftAt = (x, y) => gifts.find(gf => { const p = giftXY(gf); return gf.born > 0 && Math.abs(x - p.x) < gf.w * 0.62 && Math.abs(y - p.y) < gf.w * 0.75; });
+  const giftAt = (x, y) => gifts.find(gf => { const p = giftXY(gf); return gf.born > 0 && Math.abs(x - p.x) < giftW(gf) * 0.62 && Math.abs(y - p.y) < giftW(gf) * 0.75; });
 
   function onDown(p) {
     lastAct = performance.now();
     if (treeIn < 0.6) return;
     if (phase === 'done' && Math.hypot(p.x - newBtn.x, p.y - newBtn.y) < newBtn.r + 14) { newTree(); return; }
     const b = trayAt(p.x, p.y);
-    if (b) { chosen = KINDS.indexOf(b.kind); b.wig = 1; kit.sfx.boop(); held = p.id; return; }
+    if (b) { chosen = KINDS.indexOf(b.kind); b.wig = 1; kit.sfx.boop(); held.set(p.id, b.kind); return; }
     if (starHit(p.x, p.y)) { tapStar(); return; }
     const gf = giftAt(p.x, p.y);
     if (gf) { openGift(gf); return; }
@@ -243,17 +255,17 @@
   }
   // dragging an ornament off the tray and letting go on the tree hangs it there (a broken drag counts too)
   function onUp(p) {
-    if (p.id !== held) return;
-    held = null;
-    if (p.moved > 20 && onTree(p.x, p.y, ornR)) hang(p.x, p.y);
+    const kind = held.get(p.id); if (!kind) return;
+    held.delete(p.id);
+    if (p.moved > 20 && onTree(p.x, p.y, ornR)) hang(p.x, p.y, kind);
   }
 
-  function hang(x, y) {
+  function hang(x, y, picked) {
     if (orns.length >= MAX_ORN) { // a full tree just jingles
       const o = pick(orns); o.wig = 1; jingleSound(0); return;
     }
     const pos = placeAt(x, y);
-    const kind = S().tray === 'pick' ? KINDS[chosen] : pick(KINDS);
+    const kind = picked || (S().tray === 'pick' ? KINDS[chosen] : pick(KINDS));
     let color = pick(ORN_COLORS);
     if (kind === 'flake') color = '#ffffff';
     orns.push({ ...pos, kind, color, born: 0, wig: 0.6, tilt: rnd(-0.15, 0.15), ph: rnd(0, TAU) });
@@ -261,8 +273,9 @@
     const q = toXY(pos.u, pos.v); kit.burst(q.x, q.y, 10, color === '#ffffff' ? '#cfe8ff' : color);
     checkReady();
   }
-  function checkReady() {
+  function checkReady() { // both ways: a grown-up can raise the goal after the star started glowing
     if (phase === 'trim' && orns.length >= S().goal) { phase = 'ready'; if (kit.snd()) kit.sfx.sparkle(); }
+    else if (phase === 'ready' && orns.length < S().goal) phase = 'trim';
   }
   function tapStar() {
     starPop = 1;
@@ -270,14 +283,13 @@
       phase = 'party'; partyT = 0; trees++;
       playJingle(); kit.confetti(120);
       for (let i = 0; i < 3; i++) kit.burst(T.cx, T.apex, 18, pick(['#fff', '#f5c800', '#ffd23f']));
-      addGifts();
     } else if (kit.snd()) kit.sfx.boop(); // not yet: it just wobbles
   }
   function openGift(gf) {
     if (gf.opened) { gf.wig = 1; gf.say = 1; if (S().voice) kit.say(FRIENDS[gf.name]); else kit.sfx.boop(); return; }
     gf.opened = true; gf.say = 1; giftSound();
-    const p = giftXY(gf); kit.burst(p.x, p.y - gf.w * 0.3, 16);
-    if (S().voice) setTimeout(() => kit.say(FRIENDS[gf.name]), 450);
+    const p = giftXY(gf); kit.burst(p.x, p.y - giftW(gf) * 0.3, 16);
+    if (S().voice) greet = setTimeout(() => { if (gifts.includes(gf)) kit.say(FRIENDS[gf.name]); }, 450);
     if (gifts.every(g => g.opened)) phase = 'done';
   }
 
@@ -290,7 +302,7 @@
     starPop = Math.max(0, starPop - dt * 2.5);
     const lit = phase === 'party' || phase === 'gifts' || phase === 'done';
     starGlow += ((lit ? 1 : phase === 'ready' ? 0.55 : 0) - starGlow) * Math.min(1, dt * 3);
-    if (phase === 'party' && (partyT += dt) > 4.2) phase = 'gifts';
+    if (phase === 'party' && (partyT += dt) > 4.2) { phase = 'gifts'; addGifts(); } // presents only once the party is over
     newBtnIn = phase === 'done' ? Math.min(1, newBtnIn + dt * 2) : 0;
     if (S().snow) {
       const heavy = phase === 'party' ? 1.8 : 1;
@@ -416,7 +428,7 @@
 
   function drawGift(g, gf, now) {
     const k = clamp(gf.born / 0.35, 0, 1); if (k <= 0) return;
-    const p = giftXY(gf), w = gf.w, h = w * 0.78, grow = 1 - (1 - k) ** 3;
+    const p = giftXY(gf), w = giftW(gf), h = w * 0.78, grow = 1 - (1 - k) ** 3;
     const wig = Math.sin(gf.wig * 16) * gf.wig * 0.1 + (!gf.opened && phase !== 'party' ? Math.sin(now / 300 + gf.du * 9) * 0.03 : 0);
     g.save(); g.translate(p.x, p.y + h * 0.5); g.rotate(wig); g.scale(grow, grow);
     // the friend rises out once it opens
@@ -469,7 +481,7 @@
     const idle = (performance.now() - lastAct) / 1000, wait = kit.who === 'little' ? 4 : 7;
     if (idle < wait || treeIn < 1) return null;
     if (phase === 'ready') return { x: T.cx + T.starR * 0.5, y: T.apex + T.starR * 0.9 };
-    if (phase === 'gifts' || phase === 'done') { const gf = gifts.find(g => !g.opened); if (gf) { const p = giftXY(gf); return { x: p.x + gf.w * 0.2, y: p.y + gf.w * 0.2 }; } }
+    if (phase === 'gifts' || phase === 'done') { const gf = gifts.find(g => !g.opened); if (gf) { const p = giftXY(gf); return { x: p.x + giftW(gf) * 0.2, y: p.y + giftW(gf) * 0.2 }; } }
     if (phase === 'done') return { x: newBtn.x + 10, y: newBtn.y + 24 };
     if (phase === 'trim' && orns.length < 3) return { x: T.cx + T.tw * 0.1, y: T.apex + T.fh * 0.62 };
     return null;
@@ -523,7 +535,7 @@
   // ?debug: a read-only snapshot for automated testing
   if (kit.DEBUG) window.__trimTree = () => ({ who: kit.who, phase, trees, settings: { ...S() }, ornR, tree: { ...T }, bulbsLit: bulbsLit(), bulbs: bulbs.length,
     tray: tray.map(b => ({ kind: b.kind, x: b.x, y: b.y, s: b.s })), chosen: KINDS[chosen], newBtn: { ...newBtn },
-    orns: orns.map(o => ({ kind: o.kind, ...toXY(o.u, o.v) })), gifts: gifts.map(gf => ({ name: gf.name, opened: gf.opened, open: gf.open, ...giftXY(gf), w: gf.w })), stickerBytes: kit.stickerBytes() });
+    orns: orns.map(o => ({ kind: o.kind, ...toXY(o.u, o.v) })), gifts: gifts.map(gf => ({ name: gf.name, opened: gf.opened, open: gf.open, ...giftXY(gf), w: giftW(gf) })), stickerBytes: kit.stickerBytes() });
 })();
 </script>
 </body>
