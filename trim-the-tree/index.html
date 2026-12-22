@@ -73,7 +73,7 @@
 
   let greet = 0;
   function newTree() {
-    clearTimeout(greet); held.clear();
+    clearTimeout(greet); held.clear(); song++;
     orns = []; gifts = []; phase = 'trim'; partyT = 0; starGlow = 0; starPop = 0; step = 0; treeIn = 0; newBtnIn = 0;
     lastAct = performance.now();
     if (kit.snd()) { const t = kit.now(); kit.sweep('sine', 300, 900, 0.3, t, 0.1, 0.01, 0.4); kit.noise(t, 0.35, 0.05, 'bandpass', 1200, 5000); }
@@ -81,6 +81,7 @@
 
   // ---------- Layout: the tree as big as fits, between the tray and the snowy ground ----------
   let trayRows = 0;
+  const starR = () => Math.max(T.starR * 1.5, 34); // the star's hit radius
   const trayS = () => clamp(kit.unit() * 0.1, 48, 76), trayGap = () => trayS() * 0.18;
   // as many tray buttons per row as fit at 48px or more, left of the ⚙️ and play-time ring corner (140px)
   const trayRoom = () => kit.W - kit.inset().l - kit.inset().r - 140;
@@ -163,7 +164,8 @@
   }
   // a tap near the edge still hangs one, just inside the branches
   function placeAt(x, y) {
-    let v = clamp((y - T.apex) / T.fh, 0.14, 0.93);
+    const vMin = Math.max(0.14, (starR() + ornR * 1.3) / T.fh); // keep clear of the star's hit zone, so a tap there always jingles
+    let v = clamp((y - T.apex) / T.fh, vMin, 0.93);
     const hw = Math.max(0, halfAt(v) - ornR * 1.1);
     return { u: clamp(x - T.cx, -hw, hw) / T.tw, v };
   }
@@ -216,11 +218,24 @@
   }
   function hangSound() { if (!kit.snd()) return; const t = kit.now(); bell(72 + kit.penta(step++ % 10), t, 0.13, 0.8); sleigh(t, 0.025); }
   function jingleSound(i) { if (!kit.snd()) return; const t = kit.now(); sleigh(t, 0.05); bell(84 + kit.penta(i % 5), t + 0.02, 0.07, 0.5); }
-  function playJingle() {
+  let song = 0;
+  function playJingle() { // scheduled a few notes ahead at a time, so a new tree or Sounds off stops it
+    const id = ++song, beat = 0.24;
     if (!kit.snd()) return;
-    let t = kit.now() + 0.05; const beat = 0.24;
-    for (const [m, b] of JINGLE) { bell(m, t, 0.12, Math.max(0.4, b * beat * 1.6)); bell(m - 12, t, 0.05, b * beat * 1.4); if (b >= 1) sleigh(t, 0.03); t += b * beat; }
+    let i = 0, t = kit.now() + 0.05;
+    const tick = () => {
+      if (id !== song || !kit.snd()) return;
+      t = Math.max(t, kit.now() + 0.02); // a throttled timer must not pile late notes up at once
+      while (i < JINGLE.length && t < kit.now() + 0.4) {
+        const [m, b] = JINGLE[i++];
+        bell(m, t, 0.12, Math.max(0.4, b * beat * 1.6)); bell(m - 12, t, 0.05, b * beat * 1.4); if (b >= 1) sleigh(t, 0.03);
+        t += b * beat;
+      }
+      if (i < JINGLE.length) setTimeout(tick, 150);
+    };
+    tick();
   }
+
   function giftSound() {
     if (!kit.snd()) return; const t = kit.now();
     kit.noise(t, 0.25, 0.08, 'bandpass', 900, 3000); // paper rip
@@ -233,8 +248,16 @@
     return null;
   };
   const trayAt = (x, y) => tray.find(b => Math.abs(x - b.x) < b.s * 0.6 && Math.abs(y - b.y) < b.s * 0.6);
-  const starHit = (x, y) => Math.hypot(x - T.cx, y - T.apex) < Math.max(T.starR * 1.5, 34);
-  const giftAt = (x, y) => gifts.find(gf => { const p = giftXY(gf); return gf.born > 0 && Math.abs(x - p.x) < giftW(gf) * 0.62 && Math.abs(y - p.y) < giftW(gf) * 0.75; });
+  const starHit = (x, y) => Math.hypot(x - T.cx, y - T.apex) < starR();
+  const giftAt = (x, y) => { // at least a 44px target, and the nearest present wins where two overlap
+    let best = null, bd = Infinity;
+    for (const gf of gifts) {
+      const p = giftXY(gf), w = giftW(gf);
+      if (gf.born <= 0 || Math.abs(x - p.x) > Math.max(w * 0.62, 22) || Math.abs(y - p.y) > Math.max(w * 0.75, 22)) continue;
+      const d = Math.hypot(x - p.x, y - p.y); if (d < bd) { bd = d; best = gf; }
+    }
+    return best;
+  };
 
   function onDown(p) {
     lastAct = performance.now();
@@ -248,7 +271,7 @@
     const o = ornAt(p.x, p.y);
     if (o) { o.wig = 1; jingleSound(orns.indexOf(o)); const q = toXY(o.u, o.v); kit.burst(q.x, q.y, 8, '#fff'); return; }
     if (onTree(p.x, p.y, ornR)) { hang(p.x, p.y); return; }
-    if (Math.hypot(p.x - snowmanXY().x, p.y - snowmanXY().y) < snowmanSize() * 0.6) { snowman.wig = 1; kit.sfx.wiggle(); return; }
+    if (snowmanShown() && Math.hypot(p.x - snowmanXY().x, p.y - snowmanXY().y) < snowmanSize() * 0.6) { snowman.wig = 1; kit.sfx.wiggle(); return; }
     // the sky: a puff of snow and a little jingle
     kit.burst(p.x, p.y, 10, '#fff');
     if (kit.snd()) sleigh(kit.now(), 0.03);
@@ -387,9 +410,10 @@
     const s = snowmanSize(), x = Math.max(kit.inset().l + s * 0.55, T.cx - T.tw * 0.5 - s * 0.7);
     return { x, y: T.ground - s * 0.42 };
   };
+  const snowmanShown = () => snowmanXY().x + snowmanSize() * 0.4 <= T.cx - T.tw * 0.42; // a narrow phone has no room beside the tree
   function drawSnowman(g) {
     const s = snowmanSize(), p = snowmanXY();
-    if (p.x + s * 0.4 > T.cx - T.tw * 0.42) return; // a narrow phone has no room beside the tree
+    if (!snowmanShown()) return;
     kit.drawSticker(g, 'snowman', p.x, p.y, s, Math.sin(snowman.wig * 14) * snowman.wig * 0.18);
   }
 
@@ -477,13 +501,22 @@
     g.globalAlpha = 1;
   }
 
+  // somewhere on the tree with no ornament yet, so following the hint always hangs a new one
+  const SPOTS = [[0.08, 0.62], [-0.12, 0.45], [0.16, 0.8], [-0.2, 0.76], [0.02, 0.32], [0.24, 0.9], [-0.28, 0.9], [-0.04, 0.88], [0.1, 0.42], [-0.08, 0.66]];
+  function freeSpot() {
+    for (const [u, v] of SPOTS) {
+      const p = toXY(u * v, v);
+      if (orns.every(o => { const q = toXY(o.u, o.v); return Math.hypot(p.x - q.x, p.y - q.y) > ornR * 2.6; })) return { x: p.x + 8, y: p.y + 18 };
+    }
+    return null;
+  }
   function hintTarget() {
     const idle = (performance.now() - lastAct) / 1000, wait = kit.who === 'little' ? 4 : 7;
     if (idle < wait || treeIn < 1) return null;
     if (phase === 'ready') return { x: T.cx + T.starR * 0.5, y: T.apex + T.starR * 0.9 };
     if (phase === 'gifts' || phase === 'done') { const gf = gifts.find(g => !g.opened); if (gf) { const p = giftXY(gf); return { x: p.x + giftW(gf) * 0.2, y: p.y + giftW(gf) * 0.2 }; } }
     if (phase === 'done') return { x: newBtn.x + 10, y: newBtn.y + 24 };
-    if (phase === 'trim' && orns.length < 3) return { x: T.cx + T.tw * 0.1, y: T.apex + T.fh * 0.62 };
+    if (phase === 'trim') return freeSpot();
     return null;
   }
 
@@ -533,7 +566,7 @@
 
   kit.run();
   // ?debug: a read-only snapshot for automated testing
-  if (kit.DEBUG) window.__trimTree = () => ({ who: kit.who, phase, trees, settings: { ...S() }, ornR, tree: { ...T }, bulbsLit: bulbsLit(), bulbs: bulbs.length,
+  if (kit.DEBUG) window.__trimTree = () => ({ who: kit.who, phase, trees, hint: hintTarget(), settings: { ...S() }, ornR, tree: { ...T }, bulbsLit: bulbsLit(), bulbs: bulbs.length,
     tray: tray.map(b => ({ kind: b.kind, x: b.x, y: b.y, s: b.s })), chosen: KINDS[chosen], newBtn: { ...newBtn },
     orns: orns.map(o => ({ kind: o.kind, ...toXY(o.u, o.v) })), gifts: gifts.map(gf => ({ name: gf.name, opened: gf.opened, open: gf.open, ...giftXY(gf), w: giftW(gf) })), stickerBytes: kit.stickerBytes() });
 })();
