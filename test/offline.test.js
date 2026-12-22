@@ -6,7 +6,7 @@ const { resolve } = require('node:path');
 const vm = require('node:vm');
 
 const root = resolve(__dirname, '..');
-const games = ['brick-bash', 'bubble-pop', 'count-it', 'little-band', 'magic-paint', 'memory-match', 'web-hero'];
+const games = ['brick-bash', 'bubble-pop', 'count-it', 'little-band', 'magic-paint', 'memory-match', 'trim-the-tree', 'web-hero'];
 
 for (const game of ['', ...games]) {
   const name = game || 'home';
@@ -96,7 +96,7 @@ for (const game of ['', ...games]) {
 }
 
 test('registration failures are logged for home, game scopes and standalone launches', async () => {
-  const pages = games.filter(g => !['count-it', 'memory-match'].includes(g)).map(g => g + '/index.html');
+  const pages = games.filter(g => !['count-it', 'memory-match', 'trim-the-tree'].includes(g)).map(g => g + '/index.html');
   for (const file of ['index.html', ...pages, 'shared/kidkit.js']) {
     const source = readFileSync(resolve(root, file), 'utf8');
     const block = source.match(/^( +)if \('serviceWorker' in navigator.*?\n\1\}/ms);

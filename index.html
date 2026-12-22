@@ -77,6 +77,13 @@
   <p>Tap a game to play</p>
 </header>
 <main class="games">
+  <a class="game" href="trim-the-tree/" style="--accent: #ff3b3b; --tint: #7a6fd6">
+    <div class="cover"><img draggable="false" src="trim-the-tree/cover.svg" alt="A Christmas tree with colorful ornaments, twinkly lights and a glowing star, with presents under it in the snow"><span class="play">Play</span></div>
+    <div class="info">
+      <img draggable="false" src="trim-the-tree/icon-192.png" alt="">
+      <div><b>Trim the Tree</b><span>Hang ornaments, light the star, open presents</span></div>
+    </div>
+  </a>
   <a class="game" href="bubble-pop/" style="--accent: #ff6fb1; --tint: #c3b4ff">
     <div class="cover"><img draggable="false" src="bubble-pop/cover.svg" alt="Bubbles floating with a puppy, a chick, a letter, a number and a star inside"><span class="play">Play</span></div>
     <div class="info">
@@ -142,7 +149,7 @@
   // makes all of them work offline, even games nobody has opened yet. Only works over HTTPS or localhost.
   if ('serviceWorker' in navigator && window.isSecureContext) {
     navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker registration failed', err));
-    addEventListener('load', () => ['bubble-pop', 'magic-paint', 'little-band', 'web-hero', 'brick-bash', 'memory-match', 'count-it'].forEach(g =>
+    addEventListener('load', () => ['bubble-pop', 'magic-paint', 'little-band', 'web-hero', 'brick-bash', 'memory-match', 'count-it', 'trim-the-tree'].forEach(g =>
       navigator.serviceWorker.register(`${g}/sw.js`, { scope: `${g}/` }).catch(err => console.warn(`Service worker registration failed for ${g}`, err))));
   }
 })();
