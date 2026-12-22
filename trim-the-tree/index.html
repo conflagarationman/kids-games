@@ -129,8 +129,7 @@
     g.fillStyle = '#8a5a3b'; g.beginPath(); g.roundRect ? g.roundRect(cx - tw * 0.07, top + fh - 4, tw * 0.14, T.trunkH + 4, 4) : g.rect(cx - tw * 0.07, top + fh - 4, tw * 0.14, T.trunkH + 4); g.fill();
     g.fillStyle = '#6e4630'; g.fillRect(cx + tw * 0.02, top + fh, tw * 0.05, T.trunkH);
     // three tiers, bottom first, each a soft triangle with a scalloped hem
-    const tiers = [[0.36, 1.0, 1.0], [0.16, 0.7, 0.76], [0, 0.42, 0.5]];
-    for (const [v0, v1, wk] of tiers) {
+    for (const [v0, v1, wk] of TIERS) {
       const y0 = top + fh * v0, y1 = top + fh * v1, hw = tw / 2 * wk;
       const tier = new Path2D(), bumps = 5;
       tier.moveTo(cx, y0);
@@ -155,7 +154,24 @@
   }
 
   // the tree's outline as a simple triangle, for hit tests and placing ornaments inside it
-  const halfAt = v => T.tw / 2 * clamp(v, 0, 1) * 0.98;
+  // The branches' real outline: each tier's side curve, sampled once into a table of half-widths (in tree widths)
+  // for 100 steps down the tree, so taps, ornaments and lights all follow the drawn shape.
+  const TIERS = [[0.36, 1.0, 1.0], [0.16, 0.7, 0.76], [0, 0.42, 0.5]]; // [top, hem, width] of each tier, bottom first
+  const EDGE = (() => {
+    const e = new Float32Array(101);
+    for (const [v0, v1, wk] of TIERS) {
+      const hw = wk / 2, cv = v0 + (v1 - v0) * 0.45, ve = v1 - 0.02;
+      for (let i = 0; i <= 400; i++) { // the same quadratic as buildTree(): (0, v0) -> (0.35 hw, cv) -> (hw, ve)
+        const t = i / 400, a = (1 - t) ** 2, b = 2 * (1 - t) * t, c = t * t;
+        const x = b * hw * 0.35 + c * hw, y = a * v0 + b * cv + c * ve, k = Math.round(y * 100);
+        if (k >= 0 && k <= 100) e[k] = Math.max(e[k], x);
+      }
+      for (let k = Math.round(ve * 100); k <= Math.round(v1 * 100); k++) e[k] = Math.max(e[k], hw * 0.9); // the scalloped hem
+    }
+    for (let k = 1; k <= 100; k++) if (!e[k]) e[k] = e[k - 1]; // no gaps
+    return e;
+  })();
+  const halfAt = v => T.tw * EDGE[clamp(Math.round(v * 100), 0, 100)];
   const toXY = (u, v) => ({ x: T.cx + u * T.tw, y: T.apex + v * T.fh });
   function onTree(x, y, slack = 0) {
     const v = (y - T.apex) / T.fh;
@@ -206,7 +222,8 @@
   }
   // sizes and places follow the tree, so a resize keeps the presents apart and tappable
   const giftW = gf => Math.min(150, T.tw * 0.2) * gf.wk; // no floor: a fixed minimum made presents overlap under a small tree
-  const giftXY = gf => ({ x: T.cx + gf.du * T.tw, y: T.ground - giftW(gf) * 0.42 });
+  const giftSpread = () => Math.max(1, 50 / (0.23 * T.tw)); // the closest two sit 0.23 tree widths apart: keep them 50px or more apart
+  const giftXY = gf => ({ x: T.cx + gf.du * T.tw * giftSpread(), y: T.ground - giftW(gf) * 0.42 });
 
   // ---------- Sounds ----------
   function bell(m, t, peak = 0.12, dur = 0.9) { // a soft bell: a sine and its octave, with a touch of shimmer
@@ -244,7 +261,7 @@
 
   // ---------- Playing ----------
   const ornAt = (x, y) => {
-    for (let i = orns.length - 1; i >= 0; i--) { const o = orns[i], p = toXY(o.u, o.v); if (Math.hypot(x - p.x, y - p.y) < Math.max(ornR * 1.25, 24)) return o; }
+    for (let i = orns.length - 1; i >= 0; i--) { const o = orns[i], p = toXY(o.u, o.v); if (Math.hypot(x - p.x, y - p.y) < Math.max(ornR * 1.1, 22)) return o; }
     return null;
   };
   const trayAt = (x, y) => tray.find(b => Math.abs(x - b.x) < b.s * 0.6 && Math.abs(y - b.y) < b.s * 0.6);
@@ -313,7 +330,7 @@
     if (gf.opened) { gf.wig = 1; gf.say = 1; if (S().voice) kit.say(FRIENDS[gf.name]); else kit.sfx.boop(); return; }
     gf.opened = true; gf.say = 1; giftSound();
     const p = giftXY(gf); kit.burst(p.x, p.y - giftW(gf) * 0.3, 16);
-    if (S().voice) greet = setTimeout(() => { if (gifts.includes(gf)) kit.say(FRIENDS[gf.name]); }, 450);
+    if (S().voice) greet = setTimeout(() => { if (gifts.includes(gf) && S().voice) kit.say(FRIENDS[gf.name]); }, 450);
     if (gifts.every(g => g.opened)) phase = 'done';
   }
 
@@ -504,13 +521,19 @@
 
   // somewhere on the tree with no ornament yet, so following the hint always hangs a new one
   const SPOTS = [[0.08, 0.62], [-0.12, 0.45], [0.16, 0.8], [-0.2, 0.76], [0.02, 0.32], [0.24, 0.9], [-0.28, 0.9], [-0.04, 0.88], [0.1, 0.42], [-0.08, 0.66]];
-  function freeSpot() {
-    for (const [u, v] of SPOTS) {
+  function freeSpot() { // the fixed spots first, then a scan of the whole tree; the roomiest place that a tap would still hang on
+    const scan = [];
+    for (let v = 0.2; v < 0.94; v += 0.04) for (let u = -0.45; u <= 0.45; u += 0.05) if (Math.abs(u) * T.tw < halfAt(v) - ornR * 1.2) scan.push([u / v, v]);
+    let best = null, room = Math.max(ornR * 1.1, 22) + 3; // closer than an ornament's tap zone would jingle it instead
+    for (const [u, v] of SPOTS.concat(scan)) {
       const p = toXY(u * v, v);
-      if (orns.every(o => { const q = toXY(o.u, o.v); return Math.hypot(p.x - q.x, p.y - q.y) > ornR * 2.6; })) return { x: p.x + 8, y: p.y + 18 };
+      const d = orns.reduce((m, o) => { const q = toXY(o.u, o.v); return Math.min(m, Math.hypot(p.x - q.x, p.y - q.y)); }, Infinity);
+      if (d > ornR * 2.2) return { x: p.x + 8, y: p.y + 18 };
+      if (d > room) { room = d; best = { x: p.x + 8, y: p.y + 18 }; }
     }
-    return null;
+    return best;
   }
+
   function hintTarget() {
     const idle = (performance.now() - lastAct) / 1000, wait = kit.who === 'little' ? 4 : 7;
     if (idle < wait || treeIn < 1) return null;
