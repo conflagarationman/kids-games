@@ -243,7 +243,7 @@
     let i = 0, t = kit.now() + 0.05;
     const tick = () => {
       if (id !== song || !kit.snd()) return;
-      if (kit.panelOpen()) { setTimeout(tick, 150); return; } // the party is paused, so is the song
+      if (kit.panelOpen() || document.hidden) { setTimeout(tick, 150); return; } // the party is paused, so is the song
       t = Math.max(t, kit.now() + 0.02); // a throttled timer must not pile late notes up at once
       while (i < JINGLE.length && t < kit.now() + 0.4) {
         const [m, b] = JINGLE[i++];
@@ -286,11 +286,11 @@
     if (phase === 'done' && Math.hypot(p.x - newBtn.x, p.y - newBtn.y) < newBtn.r + 14) { newTree(); return; }
     const b = trayAt(p.x, p.y);
     if (b) { chosen = KINDS.indexOf(b.kind); b.wig = 1; kit.sfx.boop(); held.set(p.id, b.kind); return; }
-    if (starHit(p.x, p.y)) { tapStar(); return; }
     const gf = giftAt(p.x, p.y);
-    if (gf) { openGift(gf); return; }
+    if (gf) { openGift(gf); return; } // presents are drawn in front, so they win
     const o = ornAt(p.x, p.y);
     if (o) { o.wig = 1; jingleSound(orns.indexOf(o)); const q = toXY(o.u, o.v); kit.burst(q.x, q.y, 8, '#fff'); return; }
+    if (starHit(p.x, p.y)) { tapStar(); return; } // after ornaments: turning the screen can bring one near the tip
     if (onTree(p.x, p.y, ornR)) { hang(p.x, p.y); return; }
     if (snowmanShown() && Math.hypot(p.x - snowmanXY().x, p.y - snowmanXY().y) < snowmanSize() * 0.6) { snowman.wig = 1; kit.sfx.wiggle(); return; }
     // the sky: a puff of snow and a little jingle
@@ -301,7 +301,7 @@
   function onUp(p) {
     const kind = held.get(p.id); if (!kind) return;
     held.delete(p.id);
-    if (p.moved > 20 && onTree(p.x, p.y, ornR)) hang(p.x, p.y, kind);
+    if (p.moved > 20 && onTree(p.x, p.y, ornR)) { const o = ornAt(p.x, p.y); if (o) { o.wig = 1; jingleSound(orns.indexOf(o)); } else hang(p.x, p.y, kind); }
   }
 
   function hang(x, y, picked) {
@@ -330,6 +330,7 @@
     } else if (kit.snd()) kit.sfx.boop(); // not yet: it just wobbles
   }
   function openGift(gf) {
+    clearTimeout(greet); // the newest friend talks, never an older one late
     if (gf.opened) { gf.wig = 1; gf.say = 1; if (S().voice) kit.say(FRIENDS[gf.name]); else kit.sfx.boop(); return; }
     gf.opened = true; gf.say = 1; giftSound();
     const p = giftXY(gf); kit.burst(p.x, p.y - giftW(gf) * 0.3, 16);
