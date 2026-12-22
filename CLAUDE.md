@@ -25,7 +25,7 @@ ROADMAP.md              backlog, ideas, history, open questions
 <game>/cover.svg        800x500 cover for the home-page tile
 ```
 
-Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/`, `memory-match/`, `count-it/` (the two games on the starter kit; web-hero also vendors `matter.min.js`, Matter.js 0.19.0, MIT; brick-bash has sprites in `art/`, Kenney CC0).
+Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/`, `memory-match/`, `count-it/`, `trim-the-tree/` (the three games on the starter kit; web-hero also vendors `matter.min.js`, Matter.js 0.19.0, MIT; brick-bash has sprites in `art/`, Kenney CC0).
 
 ## Design rules (from research on toddler touch design; see ROADMAP.md for sources)
 
@@ -62,6 +62,7 @@ Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/`
   | Brick Bash | `brickBash.kids.v1` (`{ little, big }`) |
   | Memory Match | `memoryMatch.kids.v1` (`{ little, big }`, through the kit) |
   | Count It | `countIt.kids.v1` (`{ little, big }`, through the kit) |
+  | Trim the Tree | `trimTree.kids.v1` (`{ little, big }`, through the kit) |
   | Magic Paint paintings | IndexedDB `magicPaint.paintings.v1`, store `pages` (PNG blobs per page, progress: the third exception to "only settings are saved") |
 
   Bump the key's version only if old saved values would break the game. New settings just get a default in the `settings` object.
@@ -71,8 +72,8 @@ Games: `bubble-pop/`, `magic-paint/`, `little-band/`, `web-hero/`, `brick-bash/`
 - **Sound limiter:** every game puts a `DynamicsCompressorNode` (threshold -12 dB, knee 6, ratio 12, attack 0.003, release 0.25) between its master gain and `actx.destination`, so piles of sounds don't distort on tablet speakers.
 - **Offline (`sw.js`):** stale-while-revalidate over a fixed `FILES` list.
   - **Prefix cleanup:** all games share one origin, so `activate` may delete only caches starting with that game's prefix (`k.startsWith('<game>-')`). Never delete other games' caches.
-  - **Bump `CACHE` on every change.** Current versions: `bubble-pop-v21`, `magic-paint-v20`, `little-band-v16`, `web-hero-v13`, `brick-bash-v5`, `memory-match-v5`, `count-it-v6`. Bumping gets installed copies to update.
-  - **Home page:** the root `sw.js` (cache `home-v9`, prefix `home-`) caches the home page, its covers and tile icons, `shared/` and the unlisted `verses/` page. The home page also registers every game's own worker (`register('<game>/sw.js', { scope: '<game>/' })`), so one visit to the home page online makes every game work offline. Each game's narrower scope wins inside its folder. Bump `home-v*` whenever anything the root `FILES` lists changes.
+  - **Bump `CACHE` on every change.** Current versions: `bubble-pop-v21`, `magic-paint-v20`, `little-band-v16`, `web-hero-v13`, `brick-bash-v5`, `memory-match-v5`, `count-it-v6`, `trim-the-tree-v1`. Bumping gets installed copies to update.
+  - **Home page:** the root `sw.js` (cache `home-v10`, prefix `home-`) caches the home page, its covers and tile icons, `shared/` and the unlisted `verses/` page. The home page also registers every game's own worker (`register('<game>/sw.js', { scope: '<game>/' })`), so one visit to the home page online makes every game work offline. Each game's narrower scope wins inside its folder. Bump `home-v*` whenever anything the root `FILES` lists changes.
   - **New files:** add any file the game needs to `FILES`. Every game also lists `../shared/KidsRounded.woff2`, `../shared/grownup.js` and `../shared/grownup.css` (same origin, so the paths work).
 - **Look:** soft pastel gradients and white-outlined shapes. Fonts are "Trebuchet MS" for UI and "Kids Rounded" (bundled Nunito ExtraBold, then "Arial Rounded MT Bold") for big glyphs; ink is `#2b2d5c`; the bright palette is `#ff3b3b #ff9a1f #f5c800 #22b84a #2f7bff #a04dff #ff4fb0`.
 
@@ -224,4 +225,16 @@ Decided 2026-11-30: games built from now on start from the kit; the five origina
 - **Taps:** everything acts on `pointerdown` (a broken drag still counts).
 - **Hints:** a ghost 👆 after 4s (Little) or 6s idle: an uncounted thing, or the next useful tap (a pile thing, the extra in the tray, or ✓ when the count is right).
 - **Debug:** `?debug` gives `window.__countIt()` (`who, mode, phase, target, count, thing, settings, size, slot, items, pile, check, card, tray`).
+
+**Trim the Tree** (`trim-the-tree/`)
+- **Built:** 2026-12-22 on Linux-beast, a Christmas game on the starter kit. Its home tile sits first on the home page for the season; move it down after the holidays if you like.
+- **Loop:** phases `trim` (tap the tree to hang ornaments) -> `ready` (`goal` ornaments hung: the star glows and the hint finger points at it) -> `party` (4.2s: Jingle Bells, confetti, "Merry Christmas!", heavier snow, all lights chase) -> `gifts` (three presents) -> `done` (all opened: a 🎄 button top left starts a new tree). Ornaments can still be hung in every phase, up to `MAX_ORN` (60); after that a tap jingles one.
+- **Everything is drawn by hand:** the tree (one sprite per layout, `buildTree()`), seven ornament kinds in `drawOrn()` (ball, stripe, cane, star, bell, flake, heart), lights, star, presents and the new-tree button. The only pictures are the snowman, the hint finger and the animal friends (kit stickers).
+- **Places are relative to the tree:** ornaments and bulbs keep `u` (across, in tree widths) and `v` (down, in foliage heights), so a resize or rotation keeps the tree as decorated. `onTree()` is a triangle test with slack; `placeAt()` pulls a tap near the edge just inside the branches.
+- **Lights:** 38 bulbs on four swoops (`buildBulbs()`), lit in a scattered order as ornaments go on (`bulbsLit()`), all on from the party onwards.
+- **Modes:** Little: `tray: 'surprise'` (a random kind each tap), star after 5. Big kid: `tray: 'pick'` (a row of seven ornament buttons along the top, left of the ⚙️ corner; tap to choose, or drag one onto the tree: a broken drag that ends over the tree still hangs it), star after 10. A mode switch starts a new tree.
+- **Presents:** three random friends from `FRIENDS` (Kenney faces). A tap rips the paper (noise sweep), the lid flies off and fades, and the friend rises out and says its line (`voice` setting, through `kit.say`). Tapping an opened present makes the friend say hi again.
+- **Sounds:** a bell voice (`bell()`: sine plus a quiet octave and twelfth), sleigh bells (`sleigh()`: short high band-passed noise), Jingle Bells chorus (Pierpont, 1857, public domain) scheduled on the audio clock.
+- **Gotcha:** canvas ignores a `globalAlpha` below 0 (it keeps the old value), so a fade computed as `1 - x / 0.3` must be clamped; floating point made the lids stay fully visible until it was.
+- **Debug:** `?debug` gives `window.__trimTree()` (phase, tree box, tray buttons, ornaments, presents with `open`, new-tree button).
 

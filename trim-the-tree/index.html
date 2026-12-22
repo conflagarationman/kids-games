@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Trim the Tree</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Trim the Tree">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#3d4fa8">
+<link rel="preload" href="../shared/KidsRounded.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../shared/kidkit.css">
+<link rel="stylesheet" href="../shared/grownup.css">
+<style>
+  /* a soft twilight, not a dark night: the bedtime timer owns "dark means bedtime" */
+  body { background: linear-gradient(180deg, #3d4fa8 0%, #7a6fd6 45%, #f3b3d6 100%); }
+</style>
+</head>
+<body>
+<script src="../shared/grownup.js"></script>
+<script src="../shared/kidkit.js"></script>
+<script>
+(() => {
+  // ---------- What goes on the tree ----------
+  // Every ornament is drawn by hand on the canvas (no emoji), so it looks the same on every device.
+  const KINDS = ['ball', 'stripe', 'cane', 'star', 'bell', 'flake', 'heart'];
+  const ORN_COLORS = ['#ff3b3b', '#ff9a1f', '#f5c800', '#2f7bff', '#a04dff', '#ff4fb0', '#22c9c9', '#ffffff'];
+  const BULB_COLORS = ['#ff5a5a', '#ffd23f', '#4fc3ff', '#7dff7a', '#ff7ad9'];
+  // Friends hiding in the presents (Kenney CC0 faces in shared/animals/) and what they say when they pop out
+  const FRIENDS = { dog: 'Woof woof!', cat: 'Meow!', penguin: 'Waddle waddle!', bear: 'Grr!', rabbit: 'Hop hop!', owl: 'Hoo hoo!',
+    panda: 'Nom nom!', elephant: 'Toot!', monkey: 'Ooh ooh ah ah!', duck: 'Quack quack!', sheep: 'Baa!', pig: 'Oink oink!' };
+  // Jingle Bells chorus (James Lord Pierpont, 1857, public domain): [midi, beats]
+  const JINGLE = [[76, 1], [76, 1], [76, 2], [76, 1], [76, 1], [76, 2], [76, 1], [79, 1], [72, 1.5], [74, 0.5], [76, 4],
+    [77, 1], [77, 1], [77, 1.5], [77, 0.5], [77, 1], [76, 1], [76, 1], [76, 0.5], [76, 0.5], [76, 1], [74, 1], [74, 1], [76, 1], [74, 2], [79, 2]];
+  const MAX_ORN = 60;
+
+  // ---------- Kit: canvas, input, audio, settings and the grown-up panel ----------
+  const kit = KidKit.start({
+    key: 'trimTree.kids.v1', pics: ['snowman', ...Object.keys(FRIENDS)],
+    defaults: {
+      little: { goal: 5, tray: 'surprise', snow: true, voice: true, sound: true },
+      big: { goal: 10, tray: 'pick', snow: true, voice: true, sound: true },
+    },
+    help: 'Tap the tree to hang an ornament, and tap an ornament to jingle it. Once the tree has enough, the star on top glows: tap it to light up the tree and find presents underneath, each with an animal friend inside. Nothing to get wrong and no timer.',
+    controls: [
+      { label: 'Ornaments before the star glows', key: 'goal', options: [[5, '5'], [10, '10'], [16, '16']] },
+      { label: 'Which ornament', key: 'tray', options: [['surprise', '🎁 A surprise'], ['pick', '👆 Kid picks']] },
+      { toggle: 'snow', text: '❄️ Snow' },
+      { toggle: 'voice', text: '🗣️ Friends say hi' },
+      { toggle: 'sound', text: '🔊 Sounds' },
+      { button: '🎄 New tree', onClick: () => newTree() },
+    ],
+    credit: 'Ornaments, tree and presents drawn in the game; animal faces: Kenney (CC0); snowman, gift and finger pictures: Twemoji (CC BY 4.0). Jingle Bells is public domain.',
+    resize: layout,
+    update, draw,
+    down: onDown, up: onUp,
+    onSetting: k => { if (k === 'goal') checkReady(); if (k === 'tray') layout(); },
+    onWho: () => newTree(),
+    onDone: () => { lastAct = performance.now(); },
+  });
+  const { rnd, clamp, pick, ROUND, INK, TAU } = kit;
+  const S = () => kit.settings;
+
+  // ---------- State ----------
+  // Ornaments keep their place relative to the tree (u across, v down), so turning the screen keeps the tree as it was.
+  let orns = [], gifts = [], phase = 'trim', partyT = 0, starGlow = 0, starPop = 0, step = 0, chosen = 0, treeIn = 1;
+  let lastAct = performance.now(), snowman = { wig: 0 }, newBtnIn = 0, trees = 0;
+  const flakes = [], twinkles = [];
+  let held = null; // a finger that started on the tray, so a drag from the tray onto the tree also hangs one
+
+  function newTree() {
+    orns = []; gifts = []; phase = 'trim'; partyT = 0; starGlow = 0; starPop = 0; step = 0; treeIn = 0; newBtnIn = 0;
+    lastAct = performance.now();
+    if (kit.snd()) { const t = kit.now(); kit.sweep('sine', 300, 900, 0.3, t, 0.1, 0.01, 0.4); kit.noise(t, 0.35, 0.05, 'bandpass', 1200, 5000); }
+  }
+
+  // ---------- Layout: the tree as big as fits, between the tray and the snowy ground ----------
+  let T = { cx: 0, apex: 0, base: 0, tw: 0, fh: 0, trunkH: 0, starR: 0, ground: 0 }, tray = [], ornR = 20, treeSprite = null;
+  let newBtn = { x: 0, y: 0, r: 30 };
+  function layout() {
+    const { W, H } = kit, ins = kit.inset(), u = kit.unit();
+    const trayOn = S().tray === 'pick';
+    const top = ins.t + (trayOn ? Math.max(84, u * 0.16) : 60);
+    const ground = H - ins.b - Math.max(28, H * 0.1);
+    const avail = ground - top;
+    let th = avail * 0.96, tw = th * 0.74;
+    if (tw > (W - ins.l - ins.r) * 0.86) { tw = (W - ins.l - ins.r) * 0.86; th = tw / 0.74; }
+    const starR = tw * 0.085, trunkH = th * 0.08;
+    const base = ground - trunkH, apex = base - (th - starR * 1.1 - trunkH);
+    T = { cx: W / 2, apex, base, tw, fh: base - apex, trunkH, starR, ground };
+    ornR = clamp(tw * 0.048, 15, 40);
+    // the tray: a row of big ornament buttons across the top, left of the ⚙️ corner
+    tray = [];
+    if (trayOn) {
+      const size = clamp(u * 0.1, 48, 76), gap = size * 0.22, n = KINDS.length;
+      const room = W - ins.l - ins.r - 140; // the ⚙️ and the play-time ring keep the top-right corner
+      const s = Math.min(size, (room - gap * (n - 1)) / n), w = n * s + (n - 1) * gap;
+      const x0 = ins.l + Math.max(12, (W - 140 - ins.l - ins.r - w) / 2) + s / 2;
+      KINDS.forEach((k, i) => tray.push({ kind: k, x: x0 + i * (s + gap), y: ins.t + 10 + s / 2, s, color: ORN_COLORS[i % 7], wig: 0 }));
+    }
+    newBtn = { x: ins.l + 44, y: ins.t + (trayOn ? 10 + clamp(u * 0.1, 48, 76) + 50 : 42), r: 30 };
+    buildTree();
+    buildBulbs();
+    seedSky();
+  }
+
+  // the tree itself never changes during play, so it is drawn once per layout
+  function buildTree() {
+    const dpr = kit.dpr, pad = 6, w = T.tw + pad * 2, h = T.fh + T.trunkH + pad * 2;
+    const c = treeSprite && treeSprite.width ? treeSprite : document.createElement('canvas');
+    c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
+    const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cx = w / 2, top = pad, fh = T.fh, tw = T.tw;
+    // trunk
+    g.fillStyle = '#8a5a3b'; g.beginPath(); g.roundRect ? g.roundRect(cx - tw * 0.07, top + fh - 4, tw * 0.14, T.trunkH + 4, 4) : g.rect(cx - tw * 0.07, top + fh - 4, tw * 0.14, T.trunkH + 4); g.fill();
+    g.fillStyle = '#6e4630'; g.fillRect(cx + tw * 0.02, top + fh, tw * 0.05, T.trunkH);
+    // three tiers, bottom first, each a soft triangle with a scalloped hem
+    const tiers = [[0.36, 1.0, 1.0], [0.16, 0.7, 0.76], [0, 0.42, 0.5]];
+    for (const [v0, v1, wk] of tiers) {
+      const y0 = top + fh * v0, y1 = top + fh * v1, hw = tw / 2 * wk;
+      const tier = new Path2D(), bumps = 5;
+      tier.moveTo(cx, y0);
+      tier.quadraticCurveTo(cx - hw * 0.35, y0 + (y1 - y0) * 0.45, cx - hw, y1 - fh * 0.02);
+      for (let i = 0; i < bumps; i++) {
+        const xa = cx - hw + (2 * hw) * (i / bumps), xb = cx - hw + (2 * hw) * ((i + 1) / bumps);
+        tier.quadraticCurveTo((xa + xb) / 2, y1 + fh * 0.035, xb, y1 - fh * 0.02);
+      }
+      tier.quadraticCurveTo(cx + hw * 0.35, y0 + (y1 - y0) * 0.45, cx, y0);
+      const grad = g.createLinearGradient(cx - hw, 0, cx + hw, 0);
+      grad.addColorStop(0, '#3fbf6a'); grad.addColorStop(0.55, '#24a356'); grad.addColorStop(1, '#17803f');
+      g.fillStyle = grad; g.fill(tier);
+      g.lineWidth = Math.max(3, tw * 0.012); g.strokeStyle = '#fff'; g.lineJoin = 'round'; g.stroke(tier); // the white sticker outline every game uses
+      // a little snow on each hem
+      g.fillStyle = 'rgba(255,255,255,.85)';
+      for (let i = 0; i < 5; i++) {
+        const x = cx - hw * 0.8 + hw * 1.6 * (i / 4) + rnd(-4, 4), y = y1 - fh * 0.01;
+        g.beginPath(); g.ellipse(x, y, hw * 0.09, fh * 0.012, 0, 0, TAU); g.fill();
+      }
+    }
+    treeSprite = c; treeSprite.cssW = w; treeSprite.cssH = h; treeSprite.pad = pad;
+  }
+
+  // the tree's outline as a simple triangle, for hit tests and placing ornaments inside it
+  const halfAt = v => T.tw / 2 * clamp(v, 0, 1) * 0.98;
+  const toXY = (u, v) => ({ x: T.cx + u * T.tw, y: T.apex + v * T.fh });
+  function onTree(x, y, slack = 0) {
+    const v = (y - T.apex) / T.fh;
+    if (v < 0.06 - slack / T.fh || v > 1 + slack / T.fh) return false;
+    return Math.abs(x - T.cx) <= halfAt(v) + slack;
+  }
+  // a tap near the edge still hangs one, just inside the branches
+  function placeAt(x, y) {
+    let v = clamp((y - T.apex) / T.fh, 0.14, 0.93);
+    const hw = Math.max(0, halfAt(v) - ornR * 1.1);
+    return { u: clamp(x - T.cx, -hw, hw) / T.tw, v };
+  }
+
+  // ---------- Lights: four garlands that light up a few bulbs per ornament ----------
+  let bulbs = [];
+  function buildBulbs() {
+    bulbs = [];
+    const rows = [[0.27, 0.36], [0.47, 0.58], [0.66, 0.78], [0.84, 0.95]];
+    rows.forEach(([va, vb], r) => {
+      const n = 5 + r * 3;
+      for (let i = 0; i < n; i++) {
+        const s = (i + 0.5) / n, v = va + (vb - va) * s + Math.sin(s * Math.PI) * 0.04; // a gentle swoop
+        const hw = halfAt(v) * 0.92 / T.tw, u = -hw + 2 * hw * s;
+        bulbs.push({ row: r, u, v, color: BULB_COLORS[(i + r * 2) % BULB_COLORS.length], ph: rnd(0, TAU) });
+      }
+    });
+    // light them in a scattered order so the whole tree fills in, not one row at a time
+    bulbs.forEach((b, i) => { b.order = (i * 7) % bulbs.length; });
+  }
+  const bulbsLit = () => phase === 'trim' ? Math.min(bulbs.length, Math.floor(orns.length * bulbs.length / Math.max(4, S().goal + 4))) : bulbs.length;
+
+  // ---------- Sky: falling snow and a few twinkles ----------
+  function seedSky() {
+    const n = Math.round(clamp(kit.W * kit.H / 14000, 30, 110));
+    flakes.length = 0;
+    for (let i = 0; i < n; i++) flakes.push({ x: rnd(0, kit.W), y: rnd(0, kit.H), r: rnd(1.5, 4.2), sp: rnd(18, 48), ph: rnd(0, TAU) });
+    twinkles.length = 0;
+    for (let i = 0; i < 18; i++) twinkles.push({ x: rnd(0, kit.W), y: rnd(0, kit.H * 0.35), ph: rnd(0, TAU), r: rnd(1.2, 2.6) });
+  }
+
+  // ---------- Presents under the tree ----------
+  function addGifts() {
+    const names = kit.shuffle(Object.keys(FRIENDS)).slice(0, 3), w = clamp(T.tw * 0.2, 56, 150);
+    const xs = [T.cx - T.tw * 0.36, T.cx + T.tw * 0.36, T.cx - T.tw * 0.13 + (Math.random() < 0.5 ? 0 : T.tw * 0.26)];
+    gifts = names.map((name, i) => ({ name, du: (xs[i] - T.cx) / T.tw, w: w * (i === 2 ? 0.8 : 1), color: ORN_COLORS[[0, 3, 4][i]], ribbon: ['#f5c800', '#fff', '#ff9a1f'][i],
+      open: 0, opened: false, wig: 0, born: -i * 0.18, say: 0 }));
+  }
+  const giftXY = gf => ({ x: T.cx + gf.du * T.tw, y: T.ground - gf.w * 0.42 });
+
+  // ---------- Sounds ----------
+  function bell(m, t, peak = 0.12, dur = 0.9) { // a soft bell: a sine and its octave, with a touch of shimmer
+    const f = kit.midiFreq(m);
+    kit.tone(f, t, dur, 'sine', peak); kit.tone(f * 2, t, dur * 0.5, 'sine', peak * 0.35); kit.tone(f * 3.01, t, dur * 0.25, 'sine', peak * 0.12);
+  }
+  function sleigh(t, peak = 0.05) { // a quick shake of sleigh bells
+    for (let i = 0; i < 4; i++) { kit.noise(t + i * 0.025, 0.06, peak, 'bandpass', rnd(6000, 9000)); kit.tone(rnd(2600, 4200), t + i * 0.025, 0.08, 'sine', peak * 0.5); }
+  }
+  function hangSound() { if (!kit.snd()) return; const t = kit.now(); bell(72 + kit.penta(step++ % 10), t, 0.13, 0.8); sleigh(t, 0.025); }
+  function jingleSound(i) { if (!kit.snd()) return; const t = kit.now(); sleigh(t, 0.05); bell(84 + kit.penta(i % 5), t + 0.02, 0.07, 0.5); }
+  function playJingle() {
+    if (!kit.snd()) return;
+    let t = kit.now() + 0.05; const beat = 0.24;
+    for (const [m, b] of JINGLE) { bell(m, t, 0.12, Math.max(0.4, b * beat * 1.6)); bell(m - 12, t, 0.05, b * beat * 1.4); if (b >= 1) sleigh(t, 0.03); t += b * beat; }
+  }
+  function giftSound() {
+    if (!kit.snd()) return; const t = kit.now();
+    kit.noise(t, 0.25, 0.08, 'bandpass', 900, 3000); // paper rip
+    [0, 4, 7, 12].forEach((n, i) => bell(79 + n, t + 0.12 + i * 0.07, 0.08, 0.5));
+  }
+
+  // ---------- Playing ----------
+  const ornAt = (x, y) => {
+    for (let i = orns.length - 1; i >= 0; i--) { const o = orns[i], p = toXY(o.u, o.v); if (Math.hypot(x - p.x, y - p.y) < Math.max(ornR * 1.25, 24)) return o; }
+    return null;
+  };
+  const trayAt = (x, y) => tray.find(b => Math.abs(x - b.x) < b.s * 0.6 && Math.abs(y - b.y) < b.s * 0.6);
+  const starHit = (x, y) => Math.hypot(x - T.cx, y - T.apex) < Math.max(T.starR * 1.5, 34);
+  const giftAt = (x, y) => gifts.find(gf => { const p = giftXY(gf); return gf.born > 0 && Math.abs(x - p.x) < gf.w * 0.62 && Math.abs(y - p.y) < gf.w * 0.75; });
+
+  function onDown(p) {
+    lastAct = performance.now();
+    if (treeIn < 0.6) return;
+    if (phase === 'done' && Math.hypot(p.x - newBtn.x, p.y - newBtn.y) < newBtn.r + 14) { newTree(); return; }
+    const b = trayAt(p.x, p.y);
+    if (b) { chosen = KINDS.indexOf(b.kind); b.wig = 1; kit.sfx.boop(); held = p.id; return; }
+    if (starHit(p.x, p.y)) { tapStar(); return; }
+    const gf = giftAt(p.x, p.y);
+    if (gf) { openGift(gf); return; }
+    const o = ornAt(p.x, p.y);
+    if (o) { o.wig = 1; jingleSound(orns.indexOf(o)); const q = toXY(o.u, o.v); kit.burst(q.x, q.y, 8, '#fff'); return; }
+    if (onTree(p.x, p.y, ornR)) { hang(p.x, p.y); return; }
+    if (Math.hypot(p.x - snowmanXY().x, p.y - snowmanXY().y) < snowmanSize() * 0.6) { snowman.wig = 1; kit.sfx.wiggle(); return; }
+    // the sky: a puff of snow and a little jingle
+    kit.burst(p.x, p.y, 10, '#fff');
+    if (kit.snd()) sleigh(kit.now(), 0.03);
+  }
+  // dragging an ornament off the tray and letting go on the tree hangs it there (a broken drag counts too)
+  function onUp(p) {
+    if (p.id !== held) return;
+    held = null;
+    if (p.moved > 20 && onTree(p.x, p.y, ornR)) hang(p.x, p.y);
+  }
+
+  function hang(x, y) {
+    if (orns.length >= MAX_ORN) { // a full tree just jingles
+      const o = pick(orns); o.wig = 1; jingleSound(0); return;
+    }
+    const pos = placeAt(x, y);
+    const kind = S().tray === 'pick' ? KINDS[chosen] : pick(KINDS);
+    let color = pick(ORN_COLORS);
+    if (kind === 'flake') color = '#ffffff';
+    orns.push({ ...pos, kind, color, born: 0, wig: 0.6, tilt: rnd(-0.15, 0.15), ph: rnd(0, TAU) });
+    hangSound();
+    const q = toXY(pos.u, pos.v); kit.burst(q.x, q.y, 10, color === '#ffffff' ? '#cfe8ff' : color);
+    checkReady();
+  }
+  function checkReady() {
+    if (phase === 'trim' && orns.length >= S().goal) { phase = 'ready'; if (kit.snd()) kit.sfx.sparkle(); }
+  }
+  function tapStar() {
+    starPop = 1;
+    if (phase === 'ready') {
+      phase = 'party'; partyT = 0; trees++;
+      playJingle(); kit.confetti(120);
+      for (let i = 0; i < 3; i++) kit.burst(T.cx, T.apex, 18, pick(['#fff', '#f5c800', '#ffd23f']));
+      addGifts();
+    } else if (kit.snd()) kit.sfx.boop(); // not yet: it just wobbles
+  }
+  function openGift(gf) {
+    if (gf.opened) { gf.wig = 1; gf.say = 1; if (S().voice) kit.say(FRIENDS[gf.name]); else kit.sfx.boop(); return; }
+    gf.opened = true; gf.say = 1; giftSound();
+    const p = giftXY(gf); kit.burst(p.x, p.y - gf.w * 0.3, 16);
+    if (S().voice) setTimeout(() => kit.say(FRIENDS[gf.name]), 450);
+    if (gifts.every(g => g.opened)) phase = 'done';
+  }
+
+  function update(dt) {
+    treeIn = Math.min(1, treeIn + dt * 2.2);
+    for (const o of orns) { o.born += dt; o.wig = Math.max(0, o.wig - dt * 0.9); }
+    for (const b of tray) b.wig = Math.max(0, b.wig - dt * 3);
+    for (const gf of gifts) { gf.born += dt; gf.wig = Math.max(0, gf.wig - dt * 2.5); gf.say = Math.max(0, gf.say - dt * 0.8); if (gf.opened) gf.open = Math.min(1, gf.open + dt * 1.6); }
+    snowman.wig = Math.max(0, snowman.wig - dt * 2);
+    starPop = Math.max(0, starPop - dt * 2.5);
+    const lit = phase === 'party' || phase === 'gifts' || phase === 'done';
+    starGlow += ((lit ? 1 : phase === 'ready' ? 0.55 : 0) - starGlow) * Math.min(1, dt * 3);
+    if (phase === 'party' && (partyT += dt) > 4.2) phase = 'gifts';
+    newBtnIn = phase === 'done' ? Math.min(1, newBtnIn + dt * 2) : 0;
+    if (S().snow) {
+      const heavy = phase === 'party' ? 1.8 : 1;
+      for (const f of flakes) {
+        f.y += f.sp * heavy * dt; f.x += Math.sin(f.ph += dt * 1.3) * 12 * dt;
+        if (f.y > kit.H + 6) { f.y = -6; f.x = rnd(0, kit.W); }
+      }
+    }
+  }
+
+  // ---------- Drawing ----------
+  function starPath(g, x, y, R, r, n = 5) {
+    g.beginPath();
+    for (let i = 0; i < n * 2; i++) { const a = -Math.PI / 2 + i * Math.PI / n, rr = i % 2 ? r : R; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+    g.closePath();
+  }
+  function heartPath(g, x, y, s) {
+    g.beginPath(); g.moveTo(x, y + s * 0.9);
+    g.bezierCurveTo(x - s * 1.4, y - s * 0.1, x - s * 0.7, y - s * 1.1, x, y - s * 0.4);
+    g.bezierCurveTo(x + s * 0.7, y - s * 1.1, x + s * 1.4, y - s * 0.1, x, y + s * 0.9); g.closePath();
+  }
+  function shine(g, x, y, r) { g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(x - r * 0.35, y - r * 0.35, r * 0.28, r * 0.18, -0.7, 0, TAU); g.fill(); }
+  // one ornament, centered on 0,0 with radius r; the hook loop sits above it
+  function drawOrn(g, kind, color, r, now) {
+    const lw = Math.max(2, r * 0.16);
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    if (kind === 'ball' || kind === 'stripe') {
+      g.fillStyle = '#c9cde0'; g.fillRect(-r * 0.25, -r * 1.18, r * 0.5, r * 0.3); // the cap
+      g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fillStyle = color; g.fill();
+      if (kind === 'stripe') {
+        g.save(); g.beginPath(); g.arc(0, 0, r, 0, TAU); g.clip();
+        g.fillStyle = color === '#ffffff' ? '#ff3b3b' : '#fff';
+        g.fillRect(-r, -r * 0.42, r * 2, r * 0.26); g.fillRect(-r, r * 0.16, r * 2, r * 0.26);
+        g.restore();
+      }
+      g.lineWidth = lw; g.strokeStyle = '#fff'; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke();
+      shine(g, 0, 0, r);
+    } else if (kind === 'cane') {
+      const path = () => { g.beginPath(); g.moveTo(r * 0.25, r * 1.1); g.lineTo(r * 0.25, -r * 0.35); g.arc(-r * 0.2, -r * 0.35, r * 0.45, 0, Math.PI, true); };
+      g.lineWidth = r * 0.5 + lw * 2; g.strokeStyle = '#fff'; path(); g.stroke();
+      g.lineWidth = r * 0.5; g.strokeStyle = '#fff'; path(); g.stroke();
+      g.setLineDash([r * 0.28, r * 0.28]); g.strokeStyle = color === '#ffffff' ? '#ff3b3b' : color; path(); g.stroke(); g.setLineDash([]);
+    } else if (kind === 'star') {
+      starPath(g, 0, 0, r * 1.15, r * 0.52); g.fillStyle = color; g.fill();
+      g.lineWidth = lw; g.strokeStyle = '#fff'; g.stroke();
+    } else if (kind === 'bell') {
+      g.beginPath();
+      g.moveTo(-r * 0.95, r * 0.7); g.quadraticCurveTo(-r * 0.75, r * 0.5, -r * 0.7, 0);
+      g.quadraticCurveTo(-r * 0.7, -r * 0.95, 0, -r * 0.95); g.quadraticCurveTo(r * 0.7, -r * 0.95, r * 0.7, 0);
+      g.quadraticCurveTo(r * 0.75, r * 0.5, r * 0.95, r * 0.7); g.closePath();
+      g.fillStyle = color === '#ffffff' ? '#f5c800' : color; g.fill(); g.lineWidth = lw; g.strokeStyle = '#fff'; g.stroke();
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(0, r * 0.82, r * 0.24, 0, TAU); g.fill();
+      shine(g, r * 0.1, -r * 0.1, r * 0.8);
+    } else if (kind === 'flake') {
+      g.strokeStyle = '#fff'; g.lineWidth = r * 0.22;
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3, c = Math.cos(a), s = Math.sin(a);
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(c * r * 1.1, s * r * 1.1); g.stroke();
+        const bx = c * r * 0.6, by = s * r * 0.6, a1 = a + 0.7, a2 = a - 0.7;
+        g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + Math.cos(a1) * r * 0.35, by + Math.sin(a1) * r * 0.35);
+        g.moveTo(bx, by); g.lineTo(bx + Math.cos(a2) * r * 0.35, by + Math.sin(a2) * r * 0.35); g.stroke();
+      }
+      g.strokeStyle = '#7fc8ff'; g.lineWidth = r * 0.08;
+      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); g.stroke(); }
+    } else if (kind === 'heart') {
+      heartPath(g, 0, 0, r * 0.95); g.fillStyle = color === '#ffffff' ? '#ff4fb0' : color; g.fill();
+      g.lineWidth = lw; g.strokeStyle = '#fff'; g.stroke(); shine(g, -r * 0.1, -r * 0.1, r * 0.7);
+    }
+  }
+
+  function drawGround(g) {
+    const { W, H } = kit, y = T.ground;
+    g.fillStyle = '#eef4ff';
+    g.beginPath(); g.moveTo(0, y + 8);
+    g.quadraticCurveTo(W * 0.25, y - 18, W * 0.5, y); g.quadraticCurveTo(W * 0.75, y + 16, W, y - 6);
+    g.lineTo(W, H); g.lineTo(0, H); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(160,190,255,.35)';
+    g.beginPath(); g.ellipse(T.cx, y + 6, T.tw * 0.55, Math.max(8, T.tw * 0.05), 0, 0, TAU); g.fill();
+  }
+  const snowmanSize = () => clamp(T.tw * 0.32, 60, 170);
+  const snowmanXY = () => {
+    const s = snowmanSize(), x = Math.max(kit.inset().l + s * 0.55, T.cx - T.tw * 0.5 - s * 0.7);
+    return { x, y: T.ground - s * 0.42 };
+  };
+  function drawSnowman(g) {
+    const s = snowmanSize(), p = snowmanXY();
+    if (p.x + s * 0.4 > T.cx - T.tw * 0.42) return; // a narrow phone has no room beside the tree
+    kit.drawSticker(g, 'snowman', p.x, p.y, s, Math.sin(snowman.wig * 14) * snowman.wig * 0.18);
+  }
+
+  function drawLights(g, now) {
+    const n = bulbsLit(), r = Math.max(3.5, T.tw * 0.014), party = phase !== 'trim' && phase !== 'ready';
+    // the wire, one swoop per row
+    g.strokeStyle = 'rgba(43,45,92,.35)'; g.lineWidth = Math.max(1.5, r * 0.35);
+    g.beginPath();
+    bulbs.forEach((b, i) => { const p = toXY(b.u, b.v); if (!i || bulbs[i - 1].row !== b.row) g.moveTo(p.x, p.y); else g.lineTo(p.x, p.y); });
+    g.stroke();
+    for (const b of bulbs) {
+      const p = toXY(b.u, b.v), on = b.order < n;
+      if (on) {
+        const tw = party ? 0.6 + 0.4 * Math.sin(now / 160 + b.order * 0.9) : 0.75 + 0.25 * Math.sin(now / 500 + b.ph);
+        g.globalAlpha = 0.35 * tw; g.fillStyle = b.color; g.beginPath(); g.arc(p.x, p.y, r * 2.6, 0, TAU); g.fill();
+        g.globalAlpha = 1; g.beginPath(); g.arc(p.x, p.y, r, 0, TAU); g.fill();
+        g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.arc(p.x - r * 0.3, p.y - r * 0.3, r * 0.35, 0, TAU); g.fill();
+      } else { g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.arc(p.x, p.y, r * 0.8, 0, TAU); g.fill(); }
+    }
+    g.globalAlpha = 1;
+  }
+
+  function drawStar(g, now) {
+    const R = T.starR * (1 + Math.sin(starPop * Math.PI) * 0.25 + (phase === 'ready' ? Math.sin(now / 220) * 0.08 : 0)), x = T.cx, y = T.apex;
+    if (starGlow > 0.02) {
+      const glow = g.createRadialGradient(x, y, R * 0.3, x, y, R * 3.2);
+      glow.addColorStop(0, `rgba(255,236,140,${0.75 * starGlow})`); glow.addColorStop(1, 'rgba(255,236,140,0)');
+      g.fillStyle = glow; g.beginPath(); g.arc(x, y, R * 3.2, 0, TAU); g.fill();
+    }
+    g.save(); g.translate(x, y); g.rotate(Math.sin(starPop * 10) * starPop * 0.2);
+    starPath(g, 0, 0, R, R * 0.48);
+    g.fillStyle = starGlow > 0.5 ? '#ffd23f' : starGlow > 0.2 ? '#ffe68a' : 'rgba(255,255,255,.35)'; g.fill();
+    g.lineWidth = Math.max(3, R * 0.14); g.strokeStyle = '#fff'; g.lineJoin = 'round'; g.stroke();
+    g.restore();
+  }
+
+  function drawGift(g, gf, now) {
+    const k = clamp(gf.born / 0.35, 0, 1); if (k <= 0) return;
+    const p = giftXY(gf), w = gf.w, h = w * 0.78, grow = 1 - (1 - k) ** 3;
+    const wig = Math.sin(gf.wig * 16) * gf.wig * 0.1 + (!gf.opened && phase !== 'party' ? Math.sin(now / 300 + gf.du * 9) * 0.03 : 0);
+    g.save(); g.translate(p.x, p.y + h * 0.5); g.rotate(wig); g.scale(grow, grow);
+    // the friend rises out once it opens
+    if (gf.opened) {
+      const rise = Math.min(1, gf.open * 1.4), bob = Math.sin(now / 400 + gf.du * 7) * w * 0.02, s = w * 0.78 * (1 + gf.say * 0.15);
+      kit.drawSticker(g, gf.name, 0, -h * 0.9 - rise * w * 0.32 + bob, s);
+    }
+    // box
+    g.fillStyle = gf.color; g.strokeStyle = '#fff'; g.lineWidth = Math.max(3, w * 0.04);
+    g.beginPath(); g.roundRect ? g.roundRect(-w / 2, -h, w, h, w * 0.06) : g.rect(-w / 2, -h, w, h); g.fill(); g.stroke();
+    g.fillStyle = gf.ribbon; g.fillRect(-w * 0.08, -h, w * 0.16, h);
+    // lid and bow: lift and spin off when opened
+    const o = gf.open, lidA = clamp(1 - (o - 0.7) / 0.3, 0, 1); // canvas ignores an alpha below 0, so clamp it
+    if (lidA > 0) {
+    g.save(); g.translate(o * w * 0.7 * Math.sign(gf.du || 1), -h - o * h * 1.4 + o * o * h * 0.9); g.rotate(o * 1.2 * Math.sign(gf.du || 1));
+    g.globalAlpha = lidA;
+    g.fillStyle = gf.color; g.beginPath(); g.roundRect ? g.roundRect(-w * 0.56, -h * 0.24, w * 1.12, h * 0.26, w * 0.05) : g.rect(-w * 0.56, -h * 0.24, w * 1.12, h * 0.26); g.fill(); g.stroke();
+    g.fillStyle = gf.ribbon; g.fillRect(-w * 0.08, -h * 0.24, w * 0.16, h * 0.26);
+    g.beginPath(); g.ellipse(-w * 0.15, -h * 0.32, w * 0.16, w * 0.09, -0.4, 0, TAU); g.ellipse(w * 0.15, -h * 0.32, w * 0.16, w * 0.09, 0.4, 0, TAU); g.fill();
+    g.restore(); g.globalAlpha = 1;
+    }
+    g.restore();
+  }
+
+  function drawTray(g, now) {
+    for (let i = 0; i < tray.length; i++) {
+      const b = tray[i], on = i === chosen, s = b.s;
+      g.fillStyle = on ? '#fff' : 'rgba(255,255,255,.35)';
+      g.beginPath(); g.arc(b.x, b.y, s / 2, 0, TAU); g.fill();
+      if (on) { g.strokeStyle = '#ffd23f'; g.lineWidth = 4; g.stroke(); }
+      g.save(); g.translate(b.x, b.y + (b.kind === 'cane' ? 0 : s * 0.04)); g.rotate(Math.sin(b.wig * 14) * b.wig * 0.25);
+      drawOrn(g, b.kind, b.kind === 'flake' ? '#ffffff' : b.color, s * 0.27, now);
+      g.restore();
+    }
+  }
+
+  function drawNewBtn(g) {
+    if (newBtnIn <= 0) return;
+    const { x, y, r } = newBtn, s = r * (0.6 + 0.4 * newBtnIn);
+    g.globalAlpha = newBtnIn;
+    g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(x, y, s, 0, TAU); g.fill();
+    g.strokeStyle = '#ffd23f'; g.lineWidth = 3; g.stroke();
+    // a tiny bare tree, which means "a new tree"
+    g.fillStyle = '#24a356'; g.beginPath(); g.moveTo(x, y - s * 0.62); g.lineTo(x + s * 0.48, y + s * 0.34); g.lineTo(x - s * 0.48, y + s * 0.34); g.closePath(); g.fill();
+    g.fillStyle = '#8a5a3b'; g.fillRect(x - s * 0.09, y + s * 0.34, s * 0.18, s * 0.2);
+    g.globalAlpha = 1;
+  }
+
+  function hintTarget() {
+    const idle = (performance.now() - lastAct) / 1000, wait = kit.who === 'little' ? 4 : 7;
+    if (idle < wait || treeIn < 1) return null;
+    if (phase === 'ready') return { x: T.cx + T.starR * 0.5, y: T.apex + T.starR * 0.9 };
+    if (phase === 'gifts' || phase === 'done') { const gf = gifts.find(g => !g.opened); if (gf) { const p = giftXY(gf); return { x: p.x + gf.w * 0.2, y: p.y + gf.w * 0.2 }; } }
+    if (phase === 'done') return { x: newBtn.x + 10, y: newBtn.y + 24 };
+    if (phase === 'trim' && orns.length < 3) return { x: T.cx + T.tw * 0.1, y: T.apex + T.fh * 0.62 };
+    return null;
+  }
+
+  function draw(g, now) {
+    const { W, H } = kit;
+    g.clearRect(0, 0, W, H);
+    // twinkles in the sky
+    g.fillStyle = '#fff';
+    for (const t of twinkles) { g.globalAlpha = 0.35 + 0.35 * Math.sin(now / 700 + t.ph); g.beginPath(); g.arc(t.x, t.y, t.r, 0, TAU); g.fill(); }
+    g.globalAlpha = 1;
+    drawGround(g);
+    // the tree slides up into place when it's new
+    const lift = (1 - treeIn) * 40;
+    g.save(); g.translate(0, lift); g.globalAlpha = treeIn;
+    if (treeSprite) g.drawImage(treeSprite, T.cx - treeSprite.cssW / 2, T.apex - treeSprite.pad, treeSprite.cssW, treeSprite.cssH);
+    drawLights(g, now);
+    for (const o of orns) {
+      const p = toXY(o.u, o.v), k = clamp(o.born / 0.28, 0, 1), grow = k < 1 ? 1 - (1 - k) ** 3 + Math.sin(k * Math.PI) * 0.25 : 1;
+      const swing = o.tilt + Math.sin(o.born * 7 + o.ph) * o.wig * 0.45;
+      g.save(); g.translate(p.x, p.y - ornR * 1.1); g.rotate(swing); g.translate(0, ornR * 1.1); g.scale(grow, grow);
+      g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, -ornR * 1.15); g.lineTo(0, -ornR * 1.5); g.stroke();
+      drawOrn(g, o.kind, o.color, ornR, now);
+      g.restore();
+    }
+    drawStar(g, now);
+    g.restore(); g.globalAlpha = 1;
+    drawSnowman(g);
+    for (const gf of gifts) drawGift(g, gf, now);
+    // snow falls in front of everything
+    if (S().snow) {
+      g.fillStyle = 'rgba(255,255,255,.9)';
+      for (const f of flakes) { g.beginPath(); g.arc(f.x, f.y, f.r, 0, TAU); g.fill(); }
+    }
+    drawTray(g, now);
+    drawNewBtn(g);
+    if (phase === 'party') {
+      const k = partyT / 4.2, s = kit.unit() * 0.11 * Math.min(1, k * 6) * (1 + Math.sin(k * 24) * 0.03), y = T.apex + T.fh * 0.5;
+      g.globalAlpha = k > 0.8 ? (1 - k) / 0.2 : 1;
+      g.font = `900 ${s}px ${ROUND}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      g.lineWidth = s * 0.18; g.strokeStyle = '#fff'; g.strokeText('Merry Christmas!', W / 2, y);
+      g.fillStyle = '#ff3b3b'; g.fillText('Merry Christmas!', W / 2, y);
+      g.globalAlpha = 1;
+    }
+    const h = hintTarget();
+    if (h) { g.globalAlpha = 0.85; kit.drawSticker(g, 'point', h.x, h.y + Math.sin(now / 300) * 6, Math.max(44, T.tw * 0.1)); g.globalAlpha = 1; }
+  }
+
+  kit.run();
+  // ?debug: a read-only snapshot for automated testing
+  if (kit.DEBUG) window.__trimTree = () => ({ who: kit.who, phase, trees, settings: { ...S() }, ornR, tree: { ...T }, bulbsLit: bulbsLit(), bulbs: bulbs.length,
+    tray: tray.map(b => ({ kind: b.kind, x: b.x, y: b.y, s: b.s })), chosen: KINDS[chosen], newBtn: { ...newBtn },
+    orns: orns.map(o => ({ kind: o.kind, ...toXY(o.u, o.v) })), gifts: gifts.map(gf => ({ name: gf.name, opened: gf.opened, open: gf.open, ...giftXY(gf), w: gf.w })), stickerBytes: kit.stickerBytes() });
+})();
+</script>
+</body>
+</html>
