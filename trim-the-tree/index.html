@@ -261,6 +261,7 @@
 
   function onDown(p) {
     lastAct = performance.now();
+    held.delete(p.id); // goodnight clears the kit's fingers without an up, so a reused id must not carry an old drag
     if (treeIn < 0.6) return;
     if (phase === 'done' && Math.hypot(p.x - newBtn.x, p.y - newBtn.y) < newBtn.r + 14) { newTree(); return; }
     const b = trayAt(p.x, p.y);
